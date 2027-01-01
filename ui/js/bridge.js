@@ -3,7 +3,7 @@
 /**
  * @typedef {'crashdummy' | 'argbreak' | 'whatgrew'} Tool
  * @typedef {'progress' | 'bundle' | 'app' | 'data' | 'probe'} Ability  what this version of a tool knows
- * @typedef {{ state: 'ready', path: string, origin: string, version: string, can: Ability[] }
+ * @typedef {{ state: 'ready', path: string, origin: 'chosen' | 'bundled' | 'path', version: string, can: Ability[] }
  *   | { state: 'missing' }
  *   | { state: 'misfit', path: string, version: string, oldest: string, too_new: string }
  *   | { state: 'broken', path: string, reason: string }} Status
@@ -19,6 +19,7 @@
  *   start(request: object, onEvent: (event: Event) => void): Promise<Outcome>,
  *   cancel(): Promise<void>,
  *   chooseProgram(tool: Tool): Promise<Status | null>,
+ *   forgetProgram(tool: Tool): Promise<Status>,
  *   choose(what: 'file' | 'folder'): Promise<string | null>,
  *   openFolder(path: string): Promise<void>,
  *   openReleases(tool: Tool): Promise<void>,
@@ -43,6 +44,7 @@ export function connect() {
     start: (request, onEvent) => invoke('start', { request, events: channel(onEvent) }),
     cancel: () => invoke('cancel'),
     chooseProgram: (tool) => invoke('choose_program', { tool }),
+    forgetProgram: (tool) => invoke('forget_program', { tool }),
     choose: (what) => invoke('choose', { what }),
     openFolder: (path) => invoke('open_folder', { path }),
     openReleases: (tool) => invoke('open_releases', { tool }),

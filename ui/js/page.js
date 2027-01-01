@@ -45,6 +45,7 @@ export function toolPage(page, { bridge, session, onDrop, announce, windows }) {
   const text = h('span', { class: 'status' });
   const strip = h('div', { class: 'strip' });
   const problem = h('div', { hidden: true });
+  const used = h('div', { class: 'bar used soft small' });
   const result = h('div', { class: 'page' });
   const form = h('form', { class: 'page', novalidate: true, onsubmit: submit },
     page.fields({ values, save, bridge, onDrop, windows, watch: (listener) => listeners.push(listener) }),
@@ -105,12 +106,26 @@ export function toolPage(page, { bridge, session, onDrop, announce, windows }) {
     status = found;
     known.set(page.id, found);
     for (const listener of listeners) listener(can());
-    problem.replaceChildren(...nodes([trouble(page, found, look, async () => {
-      const chosen = await bridge.chooseProgram(page.id);
-      if (chosen) setStatus(chosen);
-    }, () => bridge.openReleases(page.id))]));
+    problem.replaceChildren(...nodes([trouble(page, found, look, choose, forget, () => bridge.openReleases(page.id))]));
     problem.hidden = problem.childElementCount === 0;
+    used.replaceChildren(...nodes([program(page, found, choose, forget)]));
     update();
+  }
+
+  const choose = () => change(() => bridge.chooseProgram(page.id));
+  const forget = () => change(() => bridge.forgetProgram(page.id));
+
+  /** @param {() => Promise<Status | null>} by */
+  async function change(by) {
+    try {
+      const found = await by();
+      if (!found) return;
+      setStatus(found);
+      // The button that was pressed is gone.
+      used.querySelector('button')?.focus();
+    } catch (error) {
+      setStatus({ state: 'broken', path: '', reason: String(error) });
+    }
   }
 
   async function look() {
@@ -127,7 +142,7 @@ export function toolPage(page, { bridge, session, onDrop, announce, windows }) {
   return {
     update,
     element: h('div', { class: 'page' },
-      h('div', { class: 'head' }, h('h1', {}, page.name), h('p', { class: 'soft' }, page.what)), problem, form, result),
+      h('div', { class: 'head' }, h('h1', {}, page.name), h('p', { class: 'soft' }, page.what)), problem, form, result, used),
   };
 }
 
@@ -142,14 +157,33 @@ function notes(notes) {
 }
 
 /**
+ * Says which program does the work.
+ * @param {ToolPage} page
+ * @param {Status} status
+ * @param {() => void} onChoose
+ * @param {() => void} onForget
+ */
+function program(page, status, onChoose, onForget) {
+  if (status.state !== 'ready') return null;
+  const where = { bundled: 'included in benchrack', path: `found at ${status.path}`, chosen: `chosen by you: ${status.path}` }[status.origin];
+  const button = (/** @type {string} */ label, /** @type {() => void} */ act) => h('button', { type: 'button', class: 'plain', onclick: act }, label);
+  return [
+    h('span', {}, `${page.name} ${status.version}, ${where}`),
+    button('Use another version', onChoose),
+    status.origin === 'chosen' && button('Use the included one', onForget),
+  ];
+}
+
+/**
  * Says what is wrong with the program of a tool and what to do about it.
  * @param {ToolPage} page
  * @param {Status} status
  * @param {() => void} onLook
  * @param {() => void} onChoose
+ * @param {() => void} onForget
  * @param {() => void} onDownload
  */
-function trouble(page, status, onLook, onChoose, onDownload) {
+function trouble(page, status, onLook, onChoose, onForget, onDownload) {
   if (status.state === 'ready') return null;
   const [title, text] = {
     missing: () => [`${page.name} was not found`, `It is neither next to benchrack nor in a folder of the PATH. Download it, or choose the program if you already have it.`],
@@ -164,5 +198,6 @@ function trouble(page, status, onLook, onChoose, onDownload) {
   }[status.state]();
   const button = (/** @type {string} */ label, /** @type {() => void} */ act) => h('button', { type: 'button', class: 'quiet', onclick: act }, label);
   return h('section', { class: 'card', role: 'alert' }, h('h2', {}, title), h('p', {}, text),
-    h('div', { class: 'bar' }, button('Open download page', onDownload), button('Choose program', onChoose), button('Look again', onLook)));
+    h('div', { class: 'bar' }, button('Open download page', onDownload), button('Choose program', onChoose),
+      status.state !== 'missing' && button('Use the included one', onForget), button('Look again', onLook)));
 }

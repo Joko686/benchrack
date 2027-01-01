@@ -29,6 +29,15 @@ impl Chosen {
 
     pub fn set(&mut self, tool: Tool, program: PathBuf) -> io::Result<()> {
         self.programs.insert(tool, program);
+        self.save()
+    }
+
+    pub fn forget(&mut self, tool: Tool) -> io::Result<()> {
+        self.programs.remove(&tool);
+        self.save()
+    }
+
+    fn save(&self) -> io::Result<()> {
         let Some(file) = &self.file else { return Ok(()) };
         if let Some(folder) = file.parent() {
             fs::create_dir_all(folder)?;
@@ -55,6 +64,9 @@ mod tests {
         let again = Chosen::load(Some(file.clone()));
         assert_eq!(again.get(Tool::Argbreak), Some(Path::new("/opt/new/argbreak")));
         assert_eq!(again.get(Tool::Whatgrew), None);
+
+        chosen.forget(Tool::Argbreak).unwrap();
+        assert_eq!(Chosen::load(Some(file.clone())).get(Tool::Argbreak), None);
 
         fs::write(&file, "{broken").unwrap();
         assert_eq!(Chosen::load(Some(file)).get(Tool::Argbreak), None);
