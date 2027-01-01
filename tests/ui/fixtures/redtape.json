@@ -1,0 +1,80 @@
+{
+  "tool": "redtape",
+  "version": "0.1.0",
+  "format": 1,
+  "file": "README.md",
+  "total": 4,
+  "current": 2,
+  "outdated": 1,
+  "failed": 1,
+  "commands": [
+    {
+      "line": 5,
+      "command": "python --version",
+      "status": "outdated",
+      "reason": null,
+      "changes": [
+        {
+          "kind": "readme",
+          "line": 6,
+          "text": "Python 3.1.0"
+        },
+        {
+          "kind": "printed",
+          "line": null,
+          "text": "Python 3.12.10"
+        }
+      ],
+      "output": [
+        "Python 3.12.10"
+      ]
+    },
+    {
+      "line": 7,
+      "command": "python -c \"print(5)\"",
+      "status": "current",
+      "reason": null,
+      "changes": [],
+      "output": [
+        "5"
+      ]
+    },
+    {
+      "line": 9,
+      "command": "python -c \"import sys; sys.exit(3)\"",
+      "status": "failed",
+      "reason": "ended with exit code 3, the README expects exit code 0",
+      "changes": [],
+      "output": []
+    },
+    {
+      "line": 14,
+      "command": "python -c \"print(1); print(2)\"",
+      "status": "current",
+      "reason": null,
+      "changes": [],
+      "output": [
+        "1",
+        "2"
+      ]
+    }
+  ],
+  "unmarked": [
+    {
+      "line": 20,
+      "command": "git push --force"
+    }
+  ],
+  "images": [
+    {
+      "line": 13,
+      "file": "pic-light.svg",
+      "status": "missing"
+    },
+    {
+      "line": 13,
+      "file": "pic-dark.svg",
+      "status": "missing"
+    }
+  ]
+}

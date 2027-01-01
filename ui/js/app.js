@@ -3,14 +3,13 @@ import { h, icon } from './dom.js';
 import { toolPage } from './page.js';
 import { argbreak } from './pages/argbreak.js';
 import { crashdummy } from './pages/crashdummy.js';
+import { redtape } from './pages/redtape.js';
 import { whatgrew } from './pages/whatgrew.js';
 import { Session, tiny } from './session.js';
 import * as store from './store.js';
 import { idle } from './strip.js';
 
-const PAGES = [crashdummy, argbreak, whatgrew];
-/** Shown, but it cannot be started before it has a release. */
-const PLANNED = { name: 'redtape', what: 'Runs the commands in your README and checks that the output still matches.', icon: 'M4 2H16V18H4ZM7 6H13M7 10L9 12L13 8' };
+const PAGES = [crashdummy, argbreak, whatgrew, redtape];
 
 // The menu of a browser can load the page again, which would forget a tool that is running.
 document.addEventListener('contextmenu', (event) => {
@@ -77,8 +76,7 @@ function home() {
       PAGES.map((page) => {
         const last = store.last(page.id);
         return h('button', { type: 'button', class: 'row', onclick: () => open(page.id) }, ...row(page, last?.strip ?? idle(24), last?.text ?? 'Not run yet'));
-      }),
-      h('div', { class: 'row planned' }, ...row(PLANNED, idle(24), 'In development'))));
+      })));
 }
 
 /** @param {{ name: string, what: string, icon: string }} tool @param {import('./strip.js').Segment[]} strip @param {string} last */
@@ -127,7 +125,6 @@ async function begin() {
     nav.append(
       h('button', { type: 'button', class: 'brand', 'data-page': 'home', onclick: () => open('home') }, 'benchrack'),
       ...PAGES.map((page) => h('button', { type: 'button', 'data-page': page.id, onclick: () => open(page.id) }, icon(page.icon, 20), h('span', {}, page.name))),
-      h('span', { class: 'planned' }, icon(PLANNED.icon, 20), h('span', {}, PLANNED.name)),
       themeButton());
   }
   if (document.documentElement.dataset.theme) bridge.setTheme(isDark() ? 'dark' : 'light');
