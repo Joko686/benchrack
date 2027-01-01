@@ -1,7 +1,7 @@
 import { h } from '../dom.js';
 import { capital, plural } from '../format.js';
 import { headline, more, segments } from '../parts.js';
-import { pages } from '../run.js';
+import { phases } from '../run.js';
 
 /**
  * @typedef {'breaking' | 'risky' | 'compatible'} Severity
@@ -164,14 +164,12 @@ function title(report) {
 /**
  * One bar per command, coloured by its worst change.
  * @param {Report} report
- * @param {import('../run.js').Live} live
  * @returns {import('../strip.js').Segment[]}
  */
-export function strip(report, live) {
+export function strip(report) {
   const program = report.new.name;
   /** @type {Map<string, Finding[]>} */
   const commands = new Map();
-  for (const segment of live.segments) if (segment.name) commands.set(segment.name, []);
   for (const finding of report.findings) {
     const name = joined(program, finding.command);
     commands.set(name, [...(commands.get(name) ?? []), finding]);
@@ -179,9 +177,9 @@ export function strip(report, live) {
   /** @type {import('../strip.js').Segment[]} */
   const bars = [...commands].map(([name, findings]) => {
     const worst = SEVERITIES.find((severity) => findings.some((finding) => finding.severity === severity));
-    return { name: findings.length > 0 ? `${name}: ${plural(findings.length, 'change')}` : `${name}: no change`, kind: worst ? KIND[worst] : 'good' };
+    return { name: `${name}: ${plural(findings.length, 'change')}`, kind: worst ? KIND[worst] : 'good' };
   });
-  // Without progress lines the names of the unchanged commands are not known.
+  // The report only counts the commands that did not change.
   while (bars.length < Math.min(Math.max(report.new.commands, report.old.commands), 1000)) bars.push({ name: 'No change', kind: 'good' });
   return bars;
 }
@@ -193,7 +191,7 @@ export const argbreak = {
   icon: 'M2 6H8M12 6H18M2 14H18M8 3L6.5 9M13.5 3L12 9',
   start: 'Compare versions',
   defaults: { old: '', new: '', scripts: '', name: '', probe: '' },
-  live: pages,
+  live: phases,
 
   /** @param {import('../page.js').Context} ctx */
   fields({ values, save, bridge, onDrop, watch }) {
@@ -258,8 +256,8 @@ export const argbreak = {
   /** @param {Record<string, string>} values @param {import('../bridge.js').Ability[]} can */
   request: (values, can) => ({ probe: values.probe === 'yes' && can.includes('probe'), old: values.old, new: values.new, scripts: values.scripts?.trim() ? [values.scripts.trim()] : [], name: values.name ?? '' }),
 
-  /** @param {Report} report @param {import('../run.js').Live} live */
-  result(report, live) {
+  /** @param {Report} report */
+  result(report) {
     const number = (/** @type {Severity} */ severity) => report.findings.filter((finding) => finding.severity === severity).length;
     const shown = h('div', { class: 'page' });
     const show = (/** @type {Severity} */ severity) => shown.replaceChildren(...body(report, severity));
@@ -272,7 +270,7 @@ export const argbreak = {
     const same = label(report.old) === label(report.new);
     return {
       summary: `${same ? report.new.name : `${label(report.old)} to ${label(report.new)}`}: ${title(report).toLowerCase()}`,
-      strip: strip(report, live),
+      strip: strip(report),
       view: [
         h('div', { class: 'bar apart' }, headline(title(report)),
           segments('Filter', SEVERITIES.map((severity) => /** @type {[Severity, string]} */ ([severity, `${capital(severity)}, ${number(severity)}`])), first, show)),

@@ -8,7 +8,8 @@ import { idle, kindOf } from './strip.js';
  * @typedef {import('./strip.js').Segment} Segment
  * @typedef {{ event: 'started' | 'step' | 'finished', name: string, done: number, total: number | null,
  *   message: string, verdict?: string }} Progress
- * @typedef {{ segments: Segment[], text: string, files: number | null, tick: number }} Live
+ * @typedef {{ segments: Segment[], text: string, files: number | null, tick: number,
+ *   phases?: Map<string, Progress> }} Live
  */
 
 /** Bars of a run that does not know how many steps it has. */
@@ -67,17 +68,23 @@ export function checks(live, progress) {
 }
 
 /**
- * argbreak: help pages are discovered on the way, so there is often no total.
+ * argbreak: `compare` is the whole run and says how many phases it has. Each phase counts
+ * for itself, two of them run at once, and their totals grow while help pages are found.
  * @param {Live} live
  * @param {Progress} progress
  * @returns {Live}
  */
-export function pages(live, progress) {
-  if (progress.event !== 'step') return { ...live, text: capital(progress.message) || live.text };
-  const names = live.segments.filter((s) => s.kind === 'seen');
-  if (names.length < MOST_STEPS) names.push({ name: progress.name, kind: 'seen' });
-  const rest = Math.max(UNKNOWN, Math.min(progress.total ?? 0, MOST_STEPS)) - names.length;
-  return { ...live, segments: [...names, ...idle(Math.max(rest, 0))], text: `Reading ${progress.name || progress.message}` };
+export function phases(live, progress) {
+  const known = new Map(live.phases).set(progress.name, progress);
+  let share = 0;
+  for (const [name, { event, done, total }] of known) {
+    if (name !== 'compare') share += event === 'finished' ? 1 : Math.min(done / (total || Infinity), 1);
+  }
+  const full = Math.floor(UNKNOWN * Math.min(share / (known.get('compare')?.total || Infinity), 1));
+  // A new page makes the total bigger. What is filled stays filled.
+  const segments = live.segments.map((segment, i) => (i < full ? { ...segment, kind: /** @type {const} */ ('seen') } : segment));
+  const text = progress.event === 'step' ? capital(progress.message) : live.text;
+  return { ...live, segments, text, phases: known };
 }
 
 /**
