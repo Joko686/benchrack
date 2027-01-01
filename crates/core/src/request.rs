@@ -186,7 +186,22 @@ fn command(text: &str) -> Result<Vec<String>, String> {
         return Err("Type the command that should be tested.".into());
     }
     let path = Path::new(text);
+    if cfg!(target_os = "macos")
+        && let Some(program) = program_of_app(path)
+    {
+        return Ok(vec![program]);
+    }
     if path.is_absolute() && path.is_file() { Ok(vec![text.to_owned()]) } else { words::split(text) }
+}
+
+/// On macOS an app is a folder with the program in it.
+fn program_of_app(app: &Path) -> Option<String> {
+    app.extension().filter(|e| e.eq_ignore_ascii_case("app"))?;
+    let folder = app.join("Contents").join("MacOS");
+    let named = folder.join(app.file_stem()?);
+    let mut files = folder.read_dir().ok()?.filter_map(|entry| Some(entry.ok()?.path()));
+    let program = if named.is_file() { named } else { files.next().filter(|_| files.next().is_none())? };
+    program.to_str().map(str::to_owned)
 }
 
 fn given<'a>(text: &'a str, missing: &str) -> Result<&'a str, String> {
@@ -225,6 +240,22 @@ mod tests {
 
     fn texts(call: &Call) -> Vec<&str> {
         call.args.iter().map(|a| a.to_str().unwrap()).collect()
+    }
+
+    #[test]
+    fn the_program_of_a_macos_app_is_found() {
+        let dir = tempfile::tempdir().unwrap();
+        let app = dir.path().join("My Notes.app");
+        let folder = app.join("Contents").join("MacOS");
+        std::fs::create_dir_all(&folder).unwrap();
+        assert_eq!(program_of_app(&app), None);
+        std::fs::write(folder.join("notes"), "").unwrap();
+        assert_eq!(program_of_app(&app).as_deref(), folder.join("notes").to_str());
+        std::fs::write(folder.join("helper"), "").unwrap();
+        assert_eq!(program_of_app(&app), None);
+        std::fs::write(folder.join("My Notes"), "").unwrap();
+        assert_eq!(program_of_app(&app).as_deref(), folder.join("My Notes").to_str());
+        assert_eq!(program_of_app(dir.path()), None);
     }
 
     #[test]
