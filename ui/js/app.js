@@ -12,6 +12,15 @@ const PAGES = [crashdummy, argbreak, whatgrew];
 /** Shown, but it cannot be started before it has a release. */
 const PLANNED = { name: 'redtape', what: 'Runs the commands in your README and checks that the output still matches.', icon: 'M4 2H16V18H4ZM7 6H13M7 10L9 12L13 8' };
 
+// The menu of a browser can load the page again, which would forget a tool that is running.
+document.addEventListener('contextmenu', (event) => {
+  const text = event.target instanceof Element && event.target.closest('input, textarea');
+  if (!text && getSelection()?.isCollapsed !== false) event.preventDefault();
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'F5' || ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'r')) event.preventDefault();
+});
+
 /** @type {string[]} */
 const problems = [];
 window.addEventListener('error', (event) => problems.push(event.message));
