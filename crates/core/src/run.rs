@@ -139,7 +139,8 @@ pub fn run(program: &Path, call: &Call, cancel: &Cancel, mut on_progress: impl F
 
     // The exit code is no sign of failure: crashdummy ends with 1 when a check failed.
     match serde_json::from_slice::<Value>(&text) {
-        Ok(report) if report.get("schema").and_then(Value::as_u64) == Some(SCHEMA) => {
+        Ok(mut report) if report.get("schema").and_then(Value::as_u64) == Some(SCHEMA) => {
+            progress::clean(&mut report);
             Outcome::Report { report, notes }
         }
         Ok(report) if report.get("schema").is_some() => {
