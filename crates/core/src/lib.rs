@@ -2,6 +2,7 @@
 //! into arguments, running a tool and ending it with all of its children.
 
 pub mod locate;
+pub mod process;
 pub mod progress;
 pub mod request;
 pub mod tool;
