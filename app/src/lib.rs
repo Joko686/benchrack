@@ -66,6 +66,7 @@ fn open(only: Option<Tool>, check: bool) -> ExitCode {
             commands::start,
             commands::cancel,
             commands::choose_program,
+            commands::forget_program,
             commands::choose,
             commands::open_folder,
             commands::open_releases,

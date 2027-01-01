@@ -10,6 +10,7 @@
     "allow-start",
     "allow-cancel",
     "allow-choose-program",
+    "allow-forget-program",
     "allow-choose",
     "allow-open-folder",
     "allow-open-releases",

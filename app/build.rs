@@ -7,6 +7,7 @@ const COMMANDS: &[&str] = &[
     "start",
     "cancel",
     "choose_program",
+    "forget_program",
     "choose",
     "open_folder",
     "open_releases",

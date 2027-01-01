@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-forget-program"
+description = "Enables the forget_program command without any pre-configured scope."
+commands.allow = ["forget_program"]
+
+[[permission]]
+identifier = "deny-forget-program"
+description = "Denies the forget_program command without any pre-configured scope."
+commands.deny = ["forget_program"]

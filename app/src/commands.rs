@@ -207,6 +207,15 @@ pub fn choose_program(handle: AppHandle, tool: Tool) -> Result<Option<Status>, S
     }))
 }
 
+/// Goes back to the program that is found without a choice.
+#[tauri::command(async)]
+pub fn forget_program(handle: AppHandle, tool: Tool) -> Result<Status, String> {
+    lock(&handle.state::<App>().chosen)
+        .forget(tool)
+        .map_err(|error| format!("The choice could not be stored: {error}"))?;
+    Ok(status(handle, tool))
+}
+
 #[derive(Debug, Clone, Copy, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum What {
