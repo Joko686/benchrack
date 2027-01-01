@@ -1,6 +1,6 @@
 # benchrack
 
-**A desktop app for three command line tools. Pick one, press start, read the result.**
+**A desktop app for four command line tools. Pick one, press start, read the result.**
 
 [![CI](https://github.com/Joko686/benchrack/actions/workflows/ci.yml/badge.svg)](https://github.com/Joko686/benchrack/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -15,10 +15,10 @@
 | [crashdummy](https://github.com/Joko686/crashdummy) | kills a program halfway and checks what it leaves behind |
 | [argbreak](https://github.com/Joko686/argbreak) | shows which of your script lines break after an update |
 | [whatgrew](https://github.com/Joko686/whatgrew) | names the folder that filled your disk |
+| [redtape](https://github.com/Joko686/redtape) | runs the commands in your README and checks that the output still matches |
 
 The tools are included and work as they do on the command line; benchrack starts them and
-shows their report. Everything happens on your computer. redtape is listed as well, but is
-still in development.
+shows their report. Everything happens on your computer.
 
 ## Install
 
@@ -66,6 +66,16 @@ what changed since.
   <img alt="whatgrew lists build output that grew by 85 MiB, a deleted ISO file, a log file and new npm packages" src="docs/images/whatgrew-light.png">
 </picture>
 
+## redtape
+
+Choose a README. Only the commands that you marked in it run. What they print is shown
+next to what the README says, and one button writes the new output into the file.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/redtape-dark.png">
+  <img alt="redtape shows that the README says tally 1.0.0, while the command prints tally 2.0.0, and offers to update the README" src="docs/images/redtape-light.png">
+</picture>
+
 ## A window for one tool
 
 `benchrack --tool whatgrew` leaves out the rest. [docs/single-tool.md](docs/single-tool.md)
@@ -75,8 +85,10 @@ has more about that, [docs/how-it-works.md](docs/how-it-works.md) about what hap
 
 - It shows less than the command line can do. For reports as HTML, checks in CI, or finer
   settings, use the tools directly.
-- crashdummy and argbreak start the program that you give them. Only test programs that you
-  trust. What a tested command does outside of its folder is real.
+- crashdummy, argbreak and redtape start the programs that you give them or that a README
+  names. Only test what you trust. What a tested command does outside of its folder is real.
+- redtape has no program for Macs with an Intel processor, so it is missing there. On Linux
+  it needs glibc 2.38, as in Ubuntu 24.04; the other tools run on older systems as well.
 - One tool runs at a time.
 - If benchrack itself is ended by force on Linux or macOS, a running tool may go on until it
   is done. On Windows it ends as well.
