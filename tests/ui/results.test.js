@@ -53,10 +53,11 @@ test('crashdummy: app mode is offered only if the tool knows it', () => {
     return box;
   };
   const box = form({ mode: 'app' }, true);
-  assert.ok(box.querySelector('.segments').hidden);
+  const choice = box.querySelector('.segments').parentElement;
+  assert.ok(choice.hidden);
   assert.match(box.textContent, /about 100 times/);
   listeners.at(-1)(['app']);
-  assert.ok(!box.querySelector('.segments').hidden);
+  assert.ok(!choice.hidden);
   assert.match(box.textContent, /real settings stay untouched/);
   assert.equal(saved.ready, 'window');
   form({ mode: 'app' }, false);

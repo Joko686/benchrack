@@ -130,9 +130,11 @@ export const crashdummy = {
       h('div', { class: 'field' }, h('label', { for: 'field-ready' }, 'The app has started when'), select), detailField);
     const note = h('p', { class: 'soft small' });
 
+    const modes = h('div', { class: 'bar' }, mode);
+
     function show() {
       const on = app && able;
-      mode.hidden = !able;
+      modes.hidden = !able;
       program.hidden = !on;
       readiness.hidden = !on;
       label(command).textContent = on ? 'Program' : 'Command';
@@ -148,7 +150,7 @@ export const crashdummy = {
       show();
     });
     show();
-    return [h('div', { class: 'bar' }, mode), h('div', { class: 'fields' }, command, folder), readiness, note];
+    return [modes, h('div', { class: 'fields' }, command, folder), readiness, note];
   },
 
   /** @param {Record<string, string>} values @param {import('../bridge.js').Ability[]} can */

@@ -201,14 +201,20 @@ export const argbreak = {
     const tile = (name, text, hint, what) => {
       const input = h('input', {
         id: `field-${name}`, name, value: values[name] ?? '', placeholder: hint, spellcheck: 'false', autocomplete: 'off', autocapitalize: 'off',
-        oninput: () => set(input.value),
+        oninput: () => set(input.value), onblur: () => end(),
+      });
+      // The end of a long path says more than its beginning.
+      const end = () => requestAnimationFrame(() => {
+        if (document.activeElement !== input) input.scrollLeft = input.scrollWidth;
       });
       const set = (/** @type {string} */ value) => {
-        input.value = value;
+        if (input.value !== value) input.value = value;
+        end();
         input.title = value;
         save({ [name]: value });
       };
       input.title = input.value;
+      end();
       const element = h('div', { class: 'tile' },
         h('label', { for: input.id }, text),
         h('div', {}, input, h('button', {
