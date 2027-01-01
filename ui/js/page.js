@@ -10,7 +10,7 @@ import { draw, idle } from './strip.js';
  * @typedef {{ values: Record<string, string>, save: (values: Record<string, string>) => void, bridge: import('./bridge.js').Bridge,
  *   onDrop: (element: HTMLElement, take: (paths: string[]) => void) => void, windows: boolean,
  *   watch: (listener: (can: import('./bridge.js').Ability[]) => void) => void }} Context
- * @typedef {import('./session.js').Page & { name: string, what: string, start: string, defaults: Record<string, string>,
+ * @typedef {import('./session.js').Page & { name: string, what: string, start: string, needs?: string, defaults: Record<string, string>,
  *   fields: (ctx: Context) => import('./dom.js').Child[], request: (values: Record<string, string>, can: import('./bridge.js').Ability[]) => object }} ToolPage
  */
 
@@ -77,7 +77,7 @@ export function toolPage(page, { bridge, session, onDrop, announce, windows }) {
       text.textContent = run.stopping ? 'Stopping' : run.live.text || 'Starting';
       draw(strip, run.live.segments, run.live.text || 'Starting');
     } else if (run?.state === 'done') {
-      text.textContent = 'Finished';
+      text.textContent = other ? `Finished, ${other} is running` : 'Finished';
       draw(strip, run.strip.length > 0 ? run.strip : idle(24), 'Result of every step');
     } else {
       text.textContent = run?.state === 'cancelled' ? 'Cancelled' : run?.state === 'failed' ? 'Failed'
@@ -86,16 +86,25 @@ export function toolPage(page, { bridge, session, onDrop, announce, windows }) {
     }
 
     // The result keeps its state, such as an opened list, while nothing new has come.
-    const view = run?.state === 'done' ? run.view : run?.state === 'failed' ? run : null;
-    if (view === shown) return;
+    const view = run?.state === 'done' ? run.view : run?.state === 'failed' || run?.state === 'cancelled' ? run : null;
+    if (view !== shown) show(run, view);
+    // A result may have a button that starts the tool as well.
+    for (const button of result.querySelectorAll('button.go')) button.toggleAttribute('disabled', go.disabled);
+  }
+
+  /** @param {import('./session.js').Run | undefined} run @param {unknown} view */
+  function show(run, view) {
     shown = view;
     if (run?.state === 'done') {
       result.replaceChildren(...nodes(run.view), ...notes(run.notes));
       announce(`${page.name}: finished. ${result.querySelector('.headline')?.textContent ?? ''}`);
     } else if (run?.state === 'failed') {
-      result.replaceChildren(h('section', { class: 'card' }, h('h2', { class: 'bad' }, `${page.name} could not finish`), h('p', {}, run.reason),
+      result.replaceChildren(h('section', { class: 'card' }, h('h2', { class: 'bad' }, `${page.name} could not finish`), h('p', {}, run.reason), run.hint && h('p', {}, run.hint),
         run.notes.length > 0 && h('ul', { class: 'lines' }, run.notes.map((note) => h('li', {}, note)))));
-      announce(`${page.name}: ${run.reason}`);
+      announce(`${page.name}: ${run.reason} ${run.hint}`);
+    } else if (run?.state === 'cancelled' && run.hint) {
+      result.replaceChildren(h('p', {}, run.hint));
+      announce(`${page.name}: cancelled. ${run.hint}`);
     } else {
       result.replaceChildren();
     }
@@ -106,7 +115,7 @@ export function toolPage(page, { bridge, session, onDrop, announce, windows }) {
     status = found;
     known.set(page.id, found);
     for (const listener of listeners) listener(can());
-    problem.replaceChildren(...nodes([trouble(page, found, look, choose, forget, () => bridge.openReleases(page.id))]));
+    problem.replaceChildren(...nodes([trouble(page, found, windows, look, choose, forget, () => bridge.openReleases(page.id))]));
     problem.hidden = problem.childElementCount === 0;
     used.replaceChildren(...nodes([program(page, found, choose, forget)]));
     update();
@@ -178,12 +187,13 @@ function program(page, status, onChoose, onForget) {
  * Says what is wrong with the program of a tool and what to do about it.
  * @param {ToolPage} page
  * @param {Status} status
+ * @param {boolean} windows
  * @param {() => void} onLook
  * @param {() => void} onChoose
  * @param {() => void} onForget
  * @param {() => void} onDownload
  */
-function trouble(page, status, onLook, onChoose, onForget, onDownload) {
+function trouble(page, status, windows, onLook, onChoose, onForget, onDownload) {
   if (status.state === 'ready') return null;
   const [title, text] = {
     missing: () => [`${page.name} was not found`, `It is neither next to benchrack nor in a folder of the PATH. Download it, or choose the program if you already have it.`],
@@ -198,6 +208,7 @@ function trouble(page, status, onLook, onChoose, onForget, onDownload) {
   }[status.state]();
   const button = (/** @type {string} */ label, /** @type {() => void} */ act) => h('button', { type: 'button', class: 'quiet', onclick: act }, label);
   return h('section', { class: 'card', role: 'alert' }, h('h2', {}, title), h('p', {}, text),
+    page.needs && !windows && status.state !== 'misfit' && h('p', {}, page.needs),
     h('div', { class: 'bar' }, button('Open download page', onDownload), button('Choose program', onChoose),
       status.state !== 'missing' && button('Use the included one', onForget), button('Look again', onLook)));
 }

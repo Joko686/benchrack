@@ -69,7 +69,7 @@ what changed since.
 ## redtape
 
 Choose a README. Only the commands that you marked in it run. What they print is shown
-next to what the README says, and one button writes the new output into the file.
+next to what the README says, and one button writes the new output and images.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/redtape-dark.png">

@@ -203,7 +203,7 @@ test('redtape: the README can be updated once no command fails', () => {
   Object.assign(report, { total: 3, failed: 0 });
   const asked = [];
   const box = show(pages.redtape.result(report, live, {}, { request: {}, again: (more) => asked.push(more) }));
-  assert.match(box.textContent, /writes the new output and 2 images/);
+  assert.match(box.textContent, /writes the new output and 2 images, and runs them once more.*is added to it/);
   box.querySelector('.go').click();
   assert.deepEqual(asked, [{ update: true }]);
 });
@@ -214,7 +214,7 @@ test('redtape: the title for every outcome', () => {
   assert.equal(of(1, 0, 0), 'The command matches');
   assert.equal(of(5, 2, 0), '2 of 5 commands are out of date');
   assert.equal(of(5, 0, 1), '1 of 5 commands failed');
-  assert.equal(of(5, 0, 0, [], true), 'README updated, all 5 commands match');
+  assert.equal(of(5, 0, 0, [], true), 'README is up to date, all 5 commands match');
   assert.equal(of(5, 0, 0, [{ status: 'missing' }]), 'All 5 commands match, but 1 image is out of date');
 });
 

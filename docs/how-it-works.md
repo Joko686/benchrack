@@ -28,8 +28,8 @@ prints which ones it found.
 - The page may call twelve commands. The one that starts a tool passes on the command that
   you typed, as that is what crashdummy and argbreak are for. redtape runs the marked
   commands of the README that you choose, and writes into it only after you pressed the
-  button for that. The one that opens a folder only opens those of a failure, which
-  benchrack keeps itself.
+  button for that, together with the images that the README asks for. The one that opens a
+  folder only opens those of a failure, which benchrack keeps itself.
 - A tool and everything it starts belong together: a job object on Windows, a process group
   on Linux and macOS. They end when you cancel or close the window.
 

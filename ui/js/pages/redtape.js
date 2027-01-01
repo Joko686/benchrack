@@ -86,7 +86,7 @@ export function title({ total, outdated, failed, images }, updated) {
   if (parts.length > 0) return parts.join(', ');
   const all = total === 1 ? 'the command matches' : `all ${total} commands match`;
   if (old > 0) return `${capital(all)}, but ${plural(old, 'image')} ${old === 1 ? 'is' : 'are'} out of date`;
-  return updated ? `README updated, ${all}` : capital(all);
+  return updated ? `README is up to date, ${all}` : capital(all);
 }
 
 /** @param {string} path */
@@ -109,7 +109,10 @@ function card(report, command) {
   }
   const { readme, printed } = sides(command.changes);
   return h('section', { class: 'card' }, heading,
-    h('div', { class: 'sides' }, side('The README says', readme, 'mark'), side('The command prints', printed, 'strong')));
+    h('div', { class: 'sides' }, side('The README says', readme, 'mark'), side('The command prints', printed, 'strong')),
+    // The report has these lines only as they were printed.
+    command.changes.some((change) => change.kind === 'same')
+      && h('p', { class: 'soft small' }, 'Unmarked lines match. Parts of them that the comment tells redtape to ignore are shown as printed.'));
 }
 
 /** @param {Report} report @param {import('../session.js').Turn} turn */
@@ -118,9 +121,10 @@ function update({ failed, outdated, images }, { again }) {
   if (outdated + old === 0) return null;
   if (failed > 0) return h('p', { class: 'soft' }, 'The README can be updated when no command fails any more.');
   const what = [outdated > 0 && 'the new output', old > 0 && plural(old, 'image')].filter(Boolean).join(' and ');
+  const added = old > 0 ? ' An image that the README does not show yet is added to it.' : '';
   return h('div', { class: 'bar' },
     h('button', { type: 'button', class: 'go', onclick: () => again({ update: true }) }, 'Update README'),
-    h('span', { class: 'soft' }, `Runs the commands again and writes ${what}. Nothing else in the file changes.`));
+    h('span', { class: 'soft' }, `Runs the commands, writes ${what}, and runs them once more to check.${added}`));
 }
 
 const KIND = { current: /** @type {const} */ ('good'), outdated: /** @type {const} */ ('bad'), failed: /** @type {const} */ ('bad') };
@@ -134,6 +138,9 @@ export const redtape = {
   start: 'Check README',
   defaults: { file: '', path: '' },
   live: commands,
+  needs: 'There is no released program for Macs with an Intel processor. The one for Linux needs glibc 2.38 or newer, as in Ubuntu 24.04.',
+  /** @param {any} request */
+  unfinished: (request) => (request.update ? 'The README may already be updated. Check it again to see.' : ''),
 
   /** @param {import('../page.js').Context} ctx */
   fields({ values, save, bridge, onDrop }) {

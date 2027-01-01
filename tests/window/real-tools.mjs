@@ -141,7 +141,7 @@ const tests = {
       ['readme', 'printed'].map((kind) => old.changes.find((c) => c.kind === kind).text));
     assert.equal(await app.text('mark'), '1.0.0');
     await app.click('.page .page .go', 'Update README');
-    await app.see('.headline', 'README updated, all 3 commands match', 60);
+    await app.see('.headline', 'README is up to date, all 3 commands match', 60);
     assert.match(readFileSync(file, 'utf8'), /^tally 2\.0\.0\r?$/m);
   },
 
@@ -164,7 +164,7 @@ const tests = {
     await app.click('nav .brand');
     await app.see('.row', '1 of your lines breaks');
     await app.see('.row', 'more than a moment ago');
-    await app.see('.row', 'README.md: README updated');
+    await app.see('.row', 'README.md: README is up to date');
   },
 
   async 'everything can be reached with the keyboard'(app) {
