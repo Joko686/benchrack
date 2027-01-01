@@ -3,8 +3,8 @@
 //
 //   node tests/window/real-tools.mjs target/debug/benchrack.exe SAMPLES [WORD [not]]
 //
-// SAMPLES holds `readings` (the example of crashdummy), `versions` (old.json, new.json,
-// deploy.sh) and `growth`, which this program fills itself. With WORD, only the tests with
+// SAMPLES is a folder made by scripts/samples.mjs, and the tools are in the folder `tools`
+// beside the program. With WORD, only the tests with
 // this word in their name run, with `not` all others, so that several windows can share the work.
 
 import assert from 'node:assert/strict';
@@ -19,6 +19,9 @@ const samples = resolve(process.argv[3] ?? 'samples');
 const tool = (name) => join(dirname(program), 'tools', `${name}.exe`);
 const data = mkdtempSync(join(tmpdir(), 'benchrack-growth-'));
 const env = { ...process.env, WHATGREW_DATA: data };
+
+/** Whether this version of a tool knows an option. */
+const knows = (name, option) => spawnSync(tool(name), ['--help'], { encoding: 'utf8' }).stdout.includes(option);
 
 /** The report that the command line prints. */
 function report(name, args, cwd = samples) {
@@ -53,6 +56,28 @@ const tests = {
     const failed = expected.checks.filter((c) => c.verdict === 'fail' || c.verdict === 'warn').map((c) => c.title);
     assert.deepEqual(shown, failed);
     assert.equal(await app.run(`document.querySelectorAll('.run .strip span').length`), expected.checks.length);
+    if (knows('crashdummy', '--bundle')) {
+      await app.see('.card button', 'Open failure folder');
+      assert.equal(readdirSync(join(app.data, 'failures')).length, 1);
+    }
+  },
+
+  async 'crashdummy tests an app that stays open'(app) {
+    if (!knows('crashdummy', '--app')) return 'this version has no --app';
+    await app.click('nav button', 'crashdummy');
+    await app.see('.go:enabled');
+    await app.click('.segments button', 'App that stays open');
+    await app.type('#field-command', 'python -m http.server 8123 --bind 127.0.0.1');
+    await app.type('#field-folder', '');
+    await app.click('#field-ready');
+    await app.key('ArrowDown', 'ArrowDown', 40);
+    await app.key('Enter');
+    await app.see('label', 'Port');
+    await app.type('#field-readyText', '8123');
+    await app.click('.go');
+    await app.see('.status', 'Finished', 240);
+    await app.see('.headline', 'of 5');
+    await app.click('.segments button', 'Command');
   },
 
   async 'argbreak shows the lines of the command line'(app) {
@@ -99,7 +124,7 @@ const tests = {
 
   async 'cancelling ends the tool and keeps the window'(app) {
     await app.click('nav button', 'crashdummy');
-    await app.see('.status', 'Ready');
+    await app.see('.go:enabled');
     await app.type('#field-command', 'python convert.py');
     await app.type('#field-folder', join(samples, 'readings'));
     await app.click('.go');
@@ -133,8 +158,8 @@ let failed = 0;
 try {
   for (const [name, test] of Object.entries(tests).filter(([name]) => name.includes(process.argv[4] ?? '') !== (process.argv[5] === 'not'))) {
     try {
-      await test(app);
-      console.log(`ok    ${name}`);
+      const skipped = await test(app);
+      console.log(skipped ? `skip  ${name}: ${skipped}` : `ok    ${name}`);
     } catch (error) {
       failed += 1;
       console.log(`FAIL  ${name}\n${error.stack}`);

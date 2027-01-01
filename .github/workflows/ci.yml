@@ -30,6 +30,52 @@ jobs:
       - run: cargo clippy -p benchrack-core -p fake-tool --all-targets --locked -- -D warnings
       - run: cargo test -p benchrack-core --locked
 
+  app:
+    name: app (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev librsvg2-dev xvfb
+      - run: rustup toolchain install stable --profile minimal --component clippy && rustup default stable
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo clippy -p benchrack --all-targets --locked -- -D warnings
+      - run: cargo test -p benchrack --locked
+      - run: cargo build -p benchrack --locked
+      - run: node scripts/tools.mjs target/debug/tools
+      - name: Start it
+        shell: bash
+        run: ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} node scripts/started.mjs target/debug/benchrack${{ runner.os == 'Windows' && '.exe' || '' }}
+      - name: Use it by mouse with the real tools
+        if: runner.os == 'Windows'
+        shell: bash
+        env:
+          BENCHRACK_TEST_PORT: 9333
+          MSYS_NO_PATHCONV: 1
+        run: |
+          reg add 'HKLM\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments' /v benchrack.exe /d "--remote-debugging-port=$BENCHRACK_TEST_PORT" /f
+          node scripts/samples.mjs samples
+          node tests/window/real-tools.mjs target/debug/benchrack.exe samples
+
+  page:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+
   format:
     runs-on: ubuntu-latest
     steps:
