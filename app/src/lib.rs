@@ -71,8 +71,7 @@ fn open(only: Option<Tool>, check: bool) -> ExitCode {
             commands::watch_drops,
         ])
         .setup(move |app| {
-            // For tests, so that they start empty and leave nothing behind.
-            let own = std::env::var_os("BENCHRACK_DATA").map(PathBuf::from).filter(|p| p.is_absolute());
+            let own = own_folder();
             let config = own.clone().or_else(|| app.path().app_config_dir().ok());
             let file = config.map(|folder| folder.join("programs.json"));
             app.manage(App::new(only, check, Chosen::load(file)));
@@ -118,6 +117,12 @@ fn open(only: Option<Tool>, check: bool) -> ExitCode {
         }
     });
     ExitCode::from(u8::try_from(code).unwrap_or(1))
+}
+
+/// Where to keep everything instead of the usual folders. For tests, so that they start
+/// empty and leave nothing behind.
+fn own_folder() -> Option<PathBuf> {
+    std::env::var_os("BENCHRACK_DATA").map(PathBuf::from).filter(|path| path.is_absolute())
 }
 
 /// Without this, a tool would go on after the window is closed.

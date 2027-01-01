@@ -8,7 +8,7 @@ use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 use benchrack_core::locate::{Origin, Places};
-use benchrack_core::probe::{Status, probe};
+use benchrack_core::probe::{Ability, Status, probe};
 use benchrack_core::progress::Event;
 use benchrack_core::request::Call;
 use benchrack_core::run::{Cancel, Outcome, run};
@@ -92,15 +92,15 @@ fn failure(outcome: Outcome) -> (String, Vec<String>) {
 fn a_fitting_tool_is_ready() {
     let fake = Fake::new(Tool::Argbreak, "");
     match fake.probe() {
-        Status::Ready { path, origin, version, progress } => {
+        Status::Ready { path, origin, version, can } => {
             assert_eq!((path, origin), (fake.path(), Origin::Bundled));
             assert_eq!(version.to_string(), "0.1.0");
-            assert!(progress);
+            assert_eq!(can, [Ability::Progress]);
         }
         other => panic!("{other:?}"),
     }
     let old = Fake::new(Tool::Argbreak, "no-progress").probe();
-    assert!(matches!(old, Status::Ready { progress: false, .. }), "{old:?}");
+    assert!(matches!(&old, Status::Ready { can, .. } if can.is_empty()), "{old:?}");
 }
 
 #[test]

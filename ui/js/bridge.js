@@ -2,7 +2,8 @@
 
 /**
  * @typedef {'crashdummy' | 'argbreak' | 'whatgrew'} Tool
- * @typedef {{ state: 'ready', path: string, origin: string, version: string, progress: boolean }
+ * @typedef {'progress' | 'bundle' | 'app' | 'probe'} Ability  what this version of a tool knows
+ * @typedef {{ state: 'ready', path: string, origin: string, version: string, can: Ability[] }
  *   | { state: 'missing' }
  *   | { state: 'misfit', path: string, version: string, oldest: string, too_new: string }
  *   | { state: 'broken', path: string, reason: string }} Status
@@ -12,7 +13,7 @@
  * @typedef {{ kind: 'progress', progress: import('./run.js').Progress } | { kind: 'files', files: number }} Event
  * @typedef {{ kind: 'enter' | 'over' | 'drop' | 'leave', paths: string[], x: number, y: number }} Drop
  * @typedef {{
- *   init(): Promise<{ only: Tool | null, version: string }>,
+ *   init(): Promise<{ only: Tool | null, version: string, windows: boolean }>,
  *   ready(problems: string[]): Promise<void>,
  *   status(tool: Tool): Promise<Status>,
  *   start(request: object, onEvent: (event: Event) => void): Promise<Outcome>,

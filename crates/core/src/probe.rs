@@ -23,8 +23,8 @@ pub enum Status {
         path: PathBuf,
         origin: Origin,
         version: Version,
-        /// Knows `--progress json`.
-        progress: bool,
+        /// What this version can do beyond the oldest one that fits.
+        can: Vec<Ability>,
     },
     Missing,
     /// It works, but benchrack does not know the reports of this version.
@@ -41,6 +41,45 @@ pub enum Status {
     },
 }
 
+/// Options that came after the oldest version that fits. They are looked up in the help
+/// text, so that a version between two releases is understood as well.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Ability {
+    /// Says how far it is.
+    Progress,
+    /// crashdummy keeps a folder for each failure.
+    Bundle,
+    /// crashdummy tests apps that stay open.
+    App,
+    /// argbreak tries suspicious options for real.
+    Probe,
+}
+
+impl Ability {
+    const ALL: [Ability; 4] = [Ability::Progress, Ability::Bundle, Ability::App, Ability::Probe];
+
+    fn option(self) -> &'static str {
+        match self {
+            Ability::Progress => "--progress",
+            Ability::Bundle => "--bundle",
+            Ability::App => "--app",
+            Ability::Probe => "--probe",
+        }
+    }
+}
+
+fn abilities(help: &str) -> Vec<Ability> {
+    // An option counts where it is explained, not where another text mentions it.
+    let options: Vec<&str> = help
+        .lines()
+        .map(str::trim_start)
+        .filter(|line| line.starts_with('-'))
+        .flat_map(|line| line.split([' ', ',', '=']).take(3))
+        .collect();
+    Ability::ALL.into_iter().filter(|ability| options.contains(&ability.option())).collect()
+}
+
 pub fn probe(tool: Tool, places: &Places) -> Status {
     let Some((path, origin)) = places.find(tool) else {
         return Status::Missing;
@@ -52,10 +91,8 @@ pub fn probe(tool: Tool, places: &Places) -> Status {
     if !tool.fits(version) {
         return Status::Misfit { path, version, oldest: tool.oldest(), too_new: tool.too_new() };
     }
-    // The option is newer than the oldest version that fits. Without it, benchrack shows
-    // that the tool is running, but not how far it is.
-    let progress = ask(&path, &["--help".into()]).is_ok_and(|help| help.contains("--progress"));
-    Status::Ready { path, origin, version, progress }
+    let can = ask(&path, &["--help".into()]).map(|help| abilities(&help)).unwrap_or_default();
+    Status::Ready { path, origin, version, can }
 }
 
 fn read_version(tool: Tool, text: &str) -> Result<Version, String> {
@@ -94,6 +131,13 @@ pub(crate) fn ask(program: &Path, args: &[OsString]) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn options_count_only_where_they_are_explained() {
+        let help = "Usage: crashdummy\n      --bundle <DIR>\n          like --app\n  -p, --progress=<FORMAT>\n  --application";
+        assert_eq!(abilities(help), [Ability::Progress, Ability::Bundle]);
+        assert!(abilities("").is_empty());
+    }
 
     #[test]
     fn the_answer_has_to_name_the_tool() {

@@ -1,6 +1,6 @@
 import { h, svg } from '../dom.js';
 import { capital, plural } from '../format.js';
-import { copyButton, headline, more, textField } from '../parts.js';
+import { copyButton, headline, more, segments, textField } from '../parts.js';
 import { checks } from '../run.js';
 import { kindOf } from '../strip.js';
 
@@ -57,31 +57,105 @@ function problem(check, bridge) {
     ]));
 }
 
+/** How an app can show that it has started. Only Windows tells benchrack about windows. */
+const READY = {
+  window: { text: 'Its window opens', label: 'Text in the title (optional)', hint: '' },
+  port: { text: 'It answers on a port', label: 'Port', hint: '8080' },
+  text: { text: 'It prints a text', label: 'Text', hint: 'listening' },
+  file: { text: 'It writes a file', label: 'File', hint: '~/app/state' },
+};
+const COMMAND_NOTE = 'The command runs about 100 times in copies of the folder and gets killed on purpose. What it does outside of the folder, for example to a database, is real.';
+const APP_NOTE = 'The app starts with empty settings of its own. Your real settings stay untouched. What it does over the network is real.';
+
+/** @param {Record<string, string>} values */
+export function ready({ ready: kind = '', readyText = '' }) {
+  const text = readyText.trim();
+  return kind === 'window' && text === '' ? 'window' : `${kind}:${text}`;
+}
+
+/** @param {HTMLElement} field */
+const input = (field) => /** @type {HTMLInputElement} */ (field.querySelector('input'));
+/** @param {HTMLElement} field */
+const label = (field) => /** @type {HTMLElement} */ (field.querySelector('label'));
+
 export const crashdummy = {
   id: /** @type {const} */ ('crashdummy'),
   name: 'crashdummy',
   what: 'Kills a program halfway and checks what it leaves behind.',
   icon: 'M10 2A8 8 0 1 1 9.99 2ZM10 2V18M2 10H18',
   start: 'Start crash test',
-  defaults: { command: '', folder: '' },
+  defaults: { command: '', folder: '', mode: 'command', ready: '', readyText: '' },
   live: checks,
 
   /** @param {import('../page.js').Context} ctx */
-  fields({ values, save, bridge }) {
-    return [
-      h('div', { class: 'fields' },
-        textField({ label: 'Command', name: 'command', value: values.command ?? '', placeholder: 'python convert.py', onInput: (v) => save({ command: v }) }),
-        textField({
-          label: 'Folder to run in', name: 'folder', value: values.folder ?? '', placeholder: 'The folder of your project',
-          onInput: (v) => save({ folder: v }), onBrowse: () => bridge.choose('folder'), browseLabel: 'Browse for the folder to run in',
-        })),
-      h('p', { class: 'soft small' },
-        'The command runs about 100 times in copies of the folder and gets killed on purpose. What it does outside of the folder, for example to a database, is real.'),
-    ];
+  fields({ values, save, bridge, windows, watch }) {
+    const kinds = /** @type {(keyof typeof READY)[]} */ (Object.keys(READY)).filter((kind) => windows || kind !== 'window');
+    let kind = kinds.find((known) => known === values.ready) ?? kinds[0] ?? 'port';
+    let app = values.mode === 'app';
+    let able = false;
+    save({ ready: kind });
+
+    const command = textField({ label: 'Command', name: 'command', value: values.command ?? '', onInput: (v) => save({ command: v }) });
+    const program = h('button', {
+      type: 'button', 'aria-label': 'Browse for the program of the app',
+      onclick: async () => {
+        const path = await bridge.choose('file');
+        if (path === null) return;
+        input(command).value = path;
+        save({ command: path });
+      },
+    }, 'Browse');
+    command.querySelector('.box')?.append(program);
+    const folder = textField({
+      label: 'Folder to run in', name: 'folder', value: values.folder ?? '',
+      onInput: (v) => save({ folder: v }), onBrowse: () => bridge.choose('folder'), browseLabel: 'Browse for the folder to run in',
+    });
+    const mode = segments('What to test', [['command', 'Command'], ['app', 'App that stays open']], app ? 'app' : 'command', (chosen) => {
+      app = chosen === 'app';
+      save({ mode: chosen });
+      show();
+    });
+    const select = h('select', {
+      id: 'field-ready', name: 'ready',
+      onchange: () => {
+        kind = /** @type {keyof typeof READY} */ (select.value);
+        detail.value = '';
+        save({ ready: kind, readyText: '' });
+        show();
+      },
+    }, kinds.map((id) => h('option', { value: id, selected: id === kind }, READY[id].text)));
+    const detailField = textField({ label: 'Port', name: 'readyText', value: values.readyText ?? '', onInput: (v) => save({ readyText: v }) });
+    const detail = input(detailField);
+    const readiness = h('div', { class: 'fields' },
+      h('div', { class: 'field' }, h('label', { for: 'field-ready' }, 'The app has started when'), select), detailField);
+    const note = h('p', { class: 'soft small' });
+
+    function show() {
+      const on = app && able;
+      mode.hidden = !able;
+      program.hidden = !on;
+      readiness.hidden = !on;
+      label(command).textContent = on ? 'Program' : 'Command';
+      input(command).placeholder = on ? 'The app, or a command that starts it' : 'python convert.py';
+      label(folder).textContent = on ? 'Folder to run in (optional)' : 'Folder to run in';
+      input(folder).placeholder = on ? 'An empty folder' : 'The folder of your project';
+      label(detailField).textContent = READY[kind].label;
+      detail.placeholder = READY[kind].hint;
+      note.textContent = on ? APP_NOTE : COMMAND_NOTE;
+    }
+    watch((can) => {
+      able = can.includes('app');
+      show();
+    });
+    show();
+    return [h('div', { class: 'bar' }, mode), h('div', { class: 'fields' }, command, folder), readiness, note];
   },
 
-  /** @param {Record<string, string>} values */
-  request: (values) => ({ command: values.command, folder: values.folder }),
+  /** @param {Record<string, string>} values @param {import('../bridge.js').Ability[]} can */
+  request: (values, can) => ({
+    command: values.command, folder: values.folder,
+    ...(values.mode === 'app' && can.includes('app') ? { app: true, ready: ready(values) } : {}),
+  }),
 
   /** @param {Report} report @param {import('../run.js').Live} _live @param {import('../bridge.js').Bridge} bridge */
   result(report, _live, bridge) {

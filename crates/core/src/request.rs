@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
+use crate::probe::Ability;
 use crate::tool::Tool;
 use crate::words;
 
@@ -23,6 +24,12 @@ pub struct Crash {
     pub command: String,
     /// The folder that gets copied and in which the command runs.
     pub folder: PathBuf,
+    /// The command stays open until somebody closes it.
+    #[serde(default)]
+    pub app: bool,
+    /// How such an app shows that it has started, for example `port:8080`.
+    #[serde(default)]
+    pub ready: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -35,6 +42,9 @@ pub struct Compare {
     /// What scripts call the program, if the file has another name.
     #[serde(default)]
     pub name: String,
+    /// Try options that seem gone with the new version.
+    #[serde(default)]
+    pub probe: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -61,6 +71,15 @@ pub struct Call {
     pub folder: Option<PathBuf>,
 }
 
+/// Folders of benchrack itself that a test with crashdummy needs.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Own {
+    /// Does not exist yet. crashdummy keeps there what belongs to failures.
+    pub bundle: PathBuf,
+    /// Where an app runs that needs no folder.
+    pub empty: PathBuf,
+}
+
 impl Request {
     pub fn tool(&self) -> Tool {
         match self {
@@ -70,24 +89,40 @@ impl Request {
         }
     }
 
-    /// Checks the input and turns it into arguments. `progress` says whether the
-    /// installed version knows `--progress json`.
-    pub fn call(&self, progress: bool) -> Result<Call, String> {
+    /// Checks the input and turns it into arguments that this version of the tool knows.
+    pub fn call(&self, can: &[Ability], own: Option<&Own>) -> Result<Call, String> {
         let mut args: Vec<OsString> = Vec::new();
         let common = |args: &mut Vec<OsString>| {
             args.push("--json".into());
-            if progress {
+            if can.contains(&Ability::Progress) {
                 args.extend(["--progress".into(), "json".into()]);
             }
         };
         match self {
             Request::Crashdummy(crash) => {
-                let command = words::split(&crash.command)?;
-                if command.is_empty() {
-                    return Err("Type the command that should be tested.".into());
-                }
-                let folder = existing_folder(&crash.folder)?;
+                let command = command(&crash.command)?;
+                let folder = match own {
+                    // An app such as an editor does not belong to a project.
+                    Some(own) if crash.app && crash.folder.as_os_str().is_empty() => own.empty.clone(),
+                    _ => existing_folder(&crash.folder)?,
+                };
                 common(&mut args);
+                if crash.app {
+                    if !can.contains(&Ability::App) {
+                        return Err("This version of crashdummy cannot test apps that stay open.".into());
+                    }
+                    args.push("--app".into());
+                    let ready = crash.ready.trim();
+                    if ready.ends_with(':') {
+                        return Err("Say how the app shows that it has started.".into());
+                    }
+                    if !ready.is_empty() {
+                        args.push(format!("--ready={ready}").into());
+                    }
+                }
+                if let Some(own) = own.filter(|_| can.contains(&Ability::Bundle)) {
+                    args.extend(["--bundle".into(), own.bundle.clone().into()]);
+                }
                 args.extend(["--dir".into(), folder.clone().into(), "--".into()]);
                 args.extend(command.into_iter().map(OsString::from));
                 // A relative program such as `build.cmd` is looked up from here.
@@ -101,6 +136,12 @@ impl Request {
                 }
                 common(&mut args);
                 args.extend(["--fail-on".into(), "never".into()]);
+                if compare.probe {
+                    if !can.contains(&Ability::Probe) {
+                        return Err("This version of argbreak cannot try options.".into());
+                    }
+                    args.push("--probe".into());
+                }
                 let name = compare.name.trim();
                 if !compare.scripts.is_empty() && !name.is_empty() {
                     args.push(format!("--name={name}").into());
@@ -127,6 +168,16 @@ impl Request {
             }
         }
     }
+}
+
+/// A path of a program may contain blanks, so a text that is a file counts as one word.
+fn command(text: &str) -> Result<Vec<String>, String> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Err("Type the command that should be tested.".into());
+    }
+    let path = Path::new(text);
+    if path.is_absolute() && path.is_file() { Ok(vec![text.to_owned()]) } else { words::split(text) }
 }
 
 fn given<'a>(text: &'a str, missing: &str) -> Result<&'a str, String> {
@@ -156,6 +207,8 @@ fn existing_folder(path: &Path) -> Result<PathBuf, String> {
 mod tests {
     use super::*;
 
+    const ALL: &[Ability] = &[Ability::Progress, Ability::Bundle, Ability::App, Ability::Probe];
+
     fn read(json: serde_json::Value) -> Request {
         serde_json::from_value(json).unwrap()
     }
@@ -171,13 +224,13 @@ mod tests {
         let request = read(
             serde_json::json!({"tool": "crashdummy", "command": "python \"my app.py\" --json; ls", "folder": folder}),
         );
-        let call = request.call(true).unwrap();
+        let call = request.call(ALL, None).unwrap();
         assert_eq!(
             texts(&call),
             ["--json", "--progress", "json", "--dir", folder, "--", "python", "my app.py", "--json;", "ls"]
         );
         assert_eq!(call.folder.as_deref(), Some(dir.path()));
-        assert!(!texts(&request.call(false).unwrap()).contains(&"--progress"));
+        assert!(!texts(&request.call(&[], None).unwrap()).contains(&"--progress"));
     }
 
     #[test]
@@ -186,12 +239,12 @@ mod tests {
         let folder = dir.path().to_str().unwrap();
         let mut json = serde_json::json!({"tool": "argbreak", "old": " --version ", "new": "new.exe", "scripts": [folder], "name": "ruff"});
         assert_eq!(
-            texts(&read(json.clone()).call(false).unwrap()),
+            texts(&read(json.clone()).call(&[], None).unwrap()),
             ["scan", "--json", "--fail-on", "never", "--name=ruff", "--", "--version", "new.exe", folder]
         );
         json["scripts"] = serde_json::json!([]);
         assert_eq!(
-            texts(&read(json).call(true).unwrap()),
+            texts(&read(json).call(ALL, None).unwrap()),
             ["--json", "--progress", "json", "--fail-on", "never", "--", "--version", "new.exe"]
         );
     }
@@ -201,7 +254,48 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let folder = dir.path().to_str().unwrap();
         let request = read(serde_json::json!({"tool": "whatgrew", "folder": folder, "since": "week"}));
-        assert_eq!(texts(&request.call(false).unwrap()), ["--json", "--since", "7d", folder]);
+        assert_eq!(texts(&request.call(&[], None).unwrap()), ["--json", "--since", "7d", folder]);
+    }
+
+    #[test]
+    fn newer_options_are_used_only_if_the_tool_knows_them() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().to_str().unwrap();
+        let app = read(
+            serde_json::json!({"tool": "crashdummy", "command": "serve", "folder": folder, "app": true, "ready": "port:8080"}),
+        );
+        let own = Own { bundle: "new".into(), empty: "empty".into() };
+        let bundle = Some(&own);
+        assert_eq!(
+            texts(&app.call(&[Ability::App, Ability::Bundle], bundle).unwrap()),
+            ["--json", "--app", "--ready=port:8080", "--bundle", "new", "--dir", folder, "--", "serve"]
+        );
+        assert!(app.call(&[Ability::Bundle], bundle).unwrap_err().contains("stay open"));
+        let command = read(serde_json::json!({"tool": "crashdummy", "command": "make", "folder": folder}));
+        assert!(!texts(&command.call(&[], bundle).unwrap()).contains(&"--bundle"));
+
+        let mut editor = serde_json::json!({"tool": "crashdummy", "command": "edit", "folder": "", "app": true, "ready": "window"});
+        let call = read(editor.clone()).call(ALL, bundle).unwrap();
+        assert_eq!(call.folder.as_deref(), Some(Path::new("empty")));
+        assert!(read(editor.clone()).call(ALL, None).is_err());
+        editor["ready"] = "port:".into();
+        assert!(read(editor).call(ALL, bundle).unwrap_err().contains("has started"));
+
+        let probe = read(
+            serde_json::json!({"tool": "argbreak", "old": "a", "new": "b", "scripts": [], "probe": true}),
+        );
+        assert!(texts(&probe.call(ALL, None).unwrap()).contains(&"--probe"));
+        assert!(probe.call(&[], None).unwrap_err().contains("cannot try"));
+    }
+
+    #[test]
+    fn a_program_path_with_blanks_needs_no_quotes() {
+        let dir = tempfile::tempdir().unwrap();
+        let program = dir.path().join("my app.exe");
+        let text = program.to_str().unwrap();
+        std::fs::write(&program, "").unwrap();
+        assert_eq!(command(&format!(" {text} ")).unwrap(), [text]);
+        assert_eq!(command(&format!("\"{text}\" -x")).unwrap(), [text, "-x"]);
     }
 
     #[test]
@@ -210,8 +304,9 @@ mod tests {
         let file = dir.path().join("file");
         std::fs::write(&file, "").unwrap();
         let crash = |command: &str, folder: &Path| {
-            let crash = Crash { command: command.into(), folder: folder.into() };
-            Request::Crashdummy(crash).call(true).unwrap_err()
+            let crash =
+                Crash { command: command.into(), folder: folder.into(), app: false, ready: String::new() };
+            Request::Crashdummy(crash).call(ALL, None).unwrap_err()
         };
         assert!(crash("  ", dir.path()).contains("command"));
         assert!(crash("a \"b", dir.path()).contains("closing"));
@@ -219,8 +314,9 @@ mod tests {
         assert!(crash("a", Path::new("--keep")).contains("full path"));
         assert!(crash("a", &dir.path().join("gone")).contains("does not exist"));
         assert!(crash("a", &file).contains("not a folder"));
-        let compare = Compare { old: "a".into(), new: " ".into(), scripts: vec![], name: String::new() };
-        assert!(Request::Argbreak(compare).call(true).unwrap_err().contains("new version"));
+        let compare =
+            Compare { old: "a".into(), new: " ".into(), scripts: vec![], name: String::new(), probe: false };
+        assert!(Request::Argbreak(compare).call(ALL, None).unwrap_err().contains("new version"));
     }
 
     #[test]

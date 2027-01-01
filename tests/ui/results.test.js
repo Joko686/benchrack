@@ -12,7 +12,7 @@ before(async () => {
   const { window } = parseHTML('<!doctype html><html><body></body></html>');
   Object.assign(globalThis, { document: window.document, Node: window.Node, window });
   const [a, b, c] = await Promise.all(['crashdummy', 'argbreak', 'whatgrew'].map((p) => import(`../../ui/js/pages/${p}.js`)));
-  pages = { ...a, ...b, ...c, lines: b.lines, pieces: b.pieces, below: c.below, reason: c.reason };
+  pages = { ...a, ...b, ...c, ready: a.ready, shortener: b.shortener, lines: b.lines, pieces: b.pieces, below: c.below, reason: c.reason };
 });
 
 /** The view as one element. */
@@ -44,11 +44,55 @@ test('crashdummy: no rating comes with the reason', () => {
   assert.match(result.summary, /not rated/);
 });
 
+test('crashdummy: app mode is offered only if the tool knows it', () => {
+  const listeners = [];
+  const saved = {};
+  const form = (values, windows) => {
+    const box = document.createElement('div');
+    box.append(...pages.crashdummy.fields({ values, windows, bridge: {}, onDrop() {}, save: (v) => Object.assign(saved, v), watch: (l) => listeners.push(l) }));
+    return box;
+  };
+  const box = form({ mode: 'app' }, true);
+  assert.ok(box.querySelector('.segments').hidden);
+  assert.match(box.textContent, /about 100 times/);
+  listeners.at(-1)(['app']);
+  assert.ok(!box.querySelector('.segments').hidden);
+  assert.match(box.textContent, /real settings stay untouched/);
+  assert.equal(saved.ready, 'window');
+  form({ mode: 'app' }, false);
+  assert.equal(saved.ready, 'port');
+  const values = { command: 'x', folder: '', mode: 'app', ready: 'port', readyText: ' 80 ' };
+  assert.deepEqual(pages.crashdummy.request(values, ['app']), { command: 'x', folder: '', app: true, ready: 'port:80' });
+  assert.deepEqual(pages.crashdummy.request(values, []), { command: 'x', folder: '' });
+  assert.equal(pages.ready({ ready: 'window', readyText: '' }), 'window');
+  assert.equal(pages.ready({ ready: 'window', readyText: 'Inbox' }), 'window:Inbox');
+});
+
+test('crashdummy: a failure folder can be opened', () => {
+  const report = load('crashdummy');
+  const opened = [];
+  report.checks.find((c) => c.verdict === 'fail').findings[0].folder = 'C:/kept/kill-torn-1';
+  const box = show(pages.crashdummy.result(report, live, { openFolder: (path) => opened.push(path) }));
+  const buttons = [...box.querySelectorAll('button')].filter((b) => b.textContent === 'Open failure folder');
+  assert.equal(buttons.length, 1);
+  buttons[0].click();
+  assert.deepEqual(opened, ['C:/kept/kill-torn-1']);
+});
+
+test('argbreak: says what came out when an option was tried', () => {
+  const report = load('argbreak');
+  const finding = report.scan.hits[0].finding;
+  for (const [answer, text] of [['rejected', 'rejected.'], ['accepted', 'still accepted.'], ['not-tried', 'not tried (sounds like an action).'], ['constructor', 'help text.']]) {
+    finding.probe = { answer, detail: answer === 'not-tried' ? 'sounds like an action' : undefined };
+    assert.ok(show(pages.argbreak.result(report, live)).textContent.includes(text), text);
+  }
+});
+
 test('argbreak: the affected line, the marked word and the explanation', () => {
   const result = pages.argbreak.result(load('argbreak'), live);
   const box = show(result);
   assert.match(box.textContent, /1 of your lines breaks/);
-  assert.equal(box.querySelector('h2').textContent, 'C:/projects/shop/deploy.sh, line 4');
+  assert.equal(box.querySelector('h2').textContent, 'deploy.sh, line 4');
   assert.deepEqual([...box.querySelectorAll('mark')].map((e) => e.textContent), ['--confirm']);
   assert.match(box.textContent, /--confirm was renamed to --yes\./);
   assert.match(box.textContent, /One more change that none of your scripts use/);
@@ -62,6 +106,16 @@ test('argbreak: without scripts all changes are listed', () => {
   const box = show(pages.argbreak.result(report, live));
   assert.match(box.textContent, /2 breaking changes/);
   assert.equal(box.querySelectorAll('li').length, 2);
+});
+
+test('argbreak: files are named without the folder they share', () => {
+  const short = (...files) => files.map(pages.shortener(files));
+  assert.deepEqual(short('C:/work/a.sh', 'C:/work/ci/b.yml'), ['a.sh', 'ci/b.yml']);
+  assert.deepEqual(short('C:\\work\\a\\x.sh', 'C:\\work\\b\\x.sh'), ['a/x.sh', 'b/x.sh']);
+  assert.deepEqual(short('/srv/deploy.sh'), ['deploy.sh']);
+  assert.deepEqual(short('C:/a.sh', 'D:/a.sh'), ['C:/a.sh', 'D:/a.sh']);
+  assert.deepEqual(short('ci/b.yml'), ['ci/b.yml']);
+  assert.deepEqual(short(), []);
 });
 
 test('argbreak: marks count characters, not bytes or UTF-16 units', () => {

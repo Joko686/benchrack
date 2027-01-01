@@ -8,9 +8,10 @@ import { draw, idle } from './strip.js';
 /**
  * @typedef {import('./bridge.js').Status} Status
  * @typedef {{ values: Record<string, string>, save: (values: Record<string, string>) => void, bridge: import('./bridge.js').Bridge,
- *   onDrop: (element: HTMLElement, take: (paths: string[]) => void) => void }} Context
+ *   onDrop: (element: HTMLElement, take: (paths: string[]) => void) => void, windows: boolean,
+ *   watch: (listener: (can: import('./bridge.js').Ability[]) => void) => void }} Context
  * @typedef {import('./session.js').Page & { name: string, what: string, start: string, defaults: Record<string, string>,
- *   fields: (ctx: Context) => import('./dom.js').Child[], request: (values: Record<string, string>) => object }} ToolPage
+ *   fields: (ctx: Context) => import('./dom.js').Child[], request: (values: Record<string, string>, can: import('./bridge.js').Ability[]) => object }} ToolPage
  */
 
 /**
@@ -23,14 +24,17 @@ const known = new Map();
 /**
  * @param {ToolPage} page
  * @param {{ bridge: import('./bridge.js').Bridge, session: import('./session.js').Session,
- *   onDrop: Context['onDrop'], announce: (text: string) => void }} app
+ *   onDrop: Context['onDrop'], announce: (text: string) => void, windows: boolean }} app
  */
-export function toolPage(page, { bridge, session, onDrop, announce }) {
+export function toolPage(page, { bridge, session, onDrop, announce, windows }) {
   let values = store.input(page.id, page.defaults);
   /** @type {Status | null} */
   let status = known.get(page.id) ?? null;
   /** @type {unknown} */
   let shown = null;
+  /** @type {((can: import('./bridge.js').Ability[]) => void)[]} */
+  const listeners = [];
+  const can = () => (status?.state === 'ready' ? status.can : []);
 
   const save = (/** @type {Record<string, string>} */ changed) => {
     values = { ...values, ...changed };
@@ -43,7 +47,7 @@ export function toolPage(page, { bridge, session, onDrop, announce }) {
   const problem = h('div', { hidden: true });
   const result = h('div', { class: 'page' });
   const form = h('form', { class: 'page', novalidate: true, onsubmit: submit },
-    page.fields({ values, save, bridge, onDrop }),
+    page.fields({ values, save, bridge, onDrop, windows, watch: (listener) => listeners.push(listener) }),
     h('div', { class: 'run' }, h('div', { class: 'bar' }, go, stop, text), strip));
 
   /** @param {Event} event */
@@ -52,7 +56,7 @@ export function toolPage(page, { bridge, session, onDrop, announce }) {
     if (go.disabled || session.runs.get(page.id)?.state === 'running') return;
     // The button that has the focus is about to disappear.
     const hadFocus = document.activeElement === go;
-    session.start(page, page.request(values));
+    session.start(page, page.request(values, can()));
     if (hadFocus) stop.focus();
   }
 
@@ -100,6 +104,7 @@ export function toolPage(page, { bridge, session, onDrop, announce }) {
   function setStatus(found) {
     status = found;
     known.set(page.id, found);
+    for (const listener of listeners) listener(can());
     problem.replaceChildren(...nodes([trouble(page, found, look, async () => {
       const chosen = await bridge.chooseProgram(page.id);
       if (chosen) setStatus(chosen);

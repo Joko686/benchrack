@@ -4,13 +4,13 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use benchrack_core::history;
 use benchrack_core::locate::Places;
 use benchrack_core::probe::{Status, probe};
 use benchrack_core::progress::Progress;
-use benchrack_core::request::Request;
+use benchrack_core::request::{Own, Request};
 use benchrack_core::run::{Cancel, Outcome, run};
 use benchrack_core::tool::Tool;
+use benchrack_core::{failures, history};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::ipc::Channel;
@@ -52,11 +52,12 @@ pub fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 pub struct Init {
     only: Option<Tool>,
     version: &'static str,
+    windows: bool,
 }
 
 #[tauri::command]
 pub fn init(app: State<'_, App>) -> Init {
-    Init { only: app.only, version: env!("CARGO_PKG_VERSION") }
+    Init { only: app.only, version: env!("CARGO_PKG_VERSION"), windows: cfg!(windows) }
 }
 
 /// The page has been drawn. Ends the program if it was started with `--check`.
@@ -74,8 +75,8 @@ pub fn status(handle: AppHandle, tool: Tool) -> Status {
 
 pub fn places(handle: &AppHandle, tool: Tool) -> Places {
     let beside = std::env::current_exe().ok().and_then(|exe| exe.parent().map(Path::to_owned));
-    let bundled =
-        handle.path().resource_dir().ok().into_iter().chain(beside).map(|f| f.join("tools")).collect();
+    let resources = handle.path().resource_dir().ok();
+    let bundled = beside.into_iter().chain(resources).map(|folder| folder.join("tools")).collect();
     let chosen = lock(&handle.state::<App>().chosen).get(tool).map(Path::to_owned);
     Places { chosen, bundled, path: Vec::new() }.with_path(std::env::var_os("PATH").as_deref())
 }
@@ -119,19 +120,29 @@ fn execute(
     cancel: &Cancel,
     events: &Channel<Event>,
 ) -> Result<Outcome, String> {
-    let Status::Ready { path, progress, .. } = status(handle.clone(), request.tool()) else {
+    let Status::Ready { path, can, .. } = status(handle.clone(), request.tool()) else {
         return Err(format!("{} is not ready.", request.tool().name()));
     };
-    let call = request.call(progress)?;
+    let own = matches!(request, Request::Crashdummy(_)).then(|| own_folders(handle)).flatten();
+    let call = request.call(&can, own.as_ref())?;
     if let Request::Whatgrew(growth) = request
         && let Some(files) = history::files(&path, &growth.folder)
     {
         let _ = events.send(Event::Files { files });
     }
-    Ok(run(&path, &call, cancel, |progress| {
+    let mut outcome = run(&path, &call, cancel, |progress| {
         // Nobody listens any more if the page is gone.
         let _ = events.send(Event::Progress { progress });
-    }))
+    });
+    if let (Some(own), Outcome::Report { report, .. }) = (&own, &mut outcome) {
+        failures::name_folders(report, &own.bundle);
+    }
+    Ok(outcome)
+}
+
+fn own_folders(handle: &AppHandle) -> Option<Own> {
+    let cache = crate::own_folder().or_else(|| handle.path().app_cache_dir().ok())?;
+    failures::folders(&cache).ok()
 }
 
 /// The `folder` of every finding.

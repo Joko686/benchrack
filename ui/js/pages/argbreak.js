@@ -6,7 +6,7 @@ import { pages } from '../run.js';
 /**
  * @typedef {'breaking' | 'risky' | 'compatible'} Severity
  * @typedef {{ severity: Severity, command: string, subject: string, message: string, before?: string, after?: string,
- *   replacement?: string, uncertain?: boolean }} Finding
+ *   replacement?: string, uncertain?: boolean, probe?: { answer: string, command?: string, detail?: string } }} Finding
  * @typedef {{ name: string, version?: string, commands: number, lines: { uncertain: number }, doubts?: unknown[] }} Side
  * @typedef {{ file: string, line: number, column: number, width: number, text: string, finding: Finding }} Hit
  * @typedef {{ files: number, calls: number, hits: Hit[], unresolved: { file: string, line: number, text: string, reason: string }[] }} Scan
@@ -44,6 +44,23 @@ export function lines(hits, severity) {
 }
 
 /**
+ * How files are called on the page: without the folder that all of them share. The
+ * tool names them as they were given to it, and here that is a full path.
+ * @param {string[]} files
+ * @returns {(file: string) => string}
+ */
+export function shortener(files) {
+  if (!files.every((file) => /^([A-Za-z]:)?[\\/]/.test(file))) return (file) => file;
+  const split = files.map((file) => file.split(/[\\/]/).slice(0, -1));
+  let shared = split[0]?.length ?? 0;
+  for (const folders of split) {
+    const differs = folders.findIndex((folder, i) => folder !== split[0]?.[i]);
+    shared = Math.min(shared, differs < 0 ? folders.length : differs);
+  }
+  return (file) => file.split(/[\\/]/).slice(shared).join('/');
+}
+
+/**
  * Cuts a line into plain and marked pieces. Columns count characters, not UTF-16 units.
  * @param {Line} line
  * @returns {{ text: string, marked: boolean }[]}
@@ -71,7 +88,21 @@ function explain(finding) {
   return h('div', {},
     h('div', {}, emphasised(finding)),
     finding.replacement && !finding.message.includes(finding.replacement) && h('div', {}, 'Use ', h('strong', {}, finding.replacement), ' instead.'),
-    finding.uncertain && h('div', { class: 'soft' }, 'Not certain: a part of the help text could not be read.'));
+    finding.uncertain && h('div', { class: 'soft' }, 'Not certain: a part of the help text could not be read.'),
+    finding.probe && !(finding.probe.answer === 'accepted' && finding.message.includes('still accepted')) && h('div', { class: 'soft', title: finding.probe.command }, tried(finding.probe)));
+}
+
+const ANSWERS = new Map([
+  ['accepted', 'Tried with the new version: still accepted'],
+  ['rejected', 'Tried with the new version: rejected'],
+  ['unclear', 'Tried with the new version, without a clear answer'],
+  ['not-tried', 'Found in the help text, not tried'],
+]);
+
+/** What came out when the option was tried. @param {NonNullable<Finding['probe']>} probe */
+function tried({ answer, detail }) {
+  const text = ANSWERS.get(answer) ?? 'Found in the help text';
+  return detail ? `${text} (${detail}).` : `${text}.`;
 }
 
 /** The message with the changed word in bold. @param {Finding} finding */
@@ -90,12 +121,16 @@ function unused(findings, hits) {
 /** @param {string} program @param {Finding} finding */
 const listed = (program, finding) => h('span', {}, h('span', { class: 'mono small' }, joined(program, finding.command)), ': ', emphasised(finding));
 
+/** @param {Report} report */
+const files = ({ scan }) => [...scan?.hits ?? [], ...scan?.unresolved ?? []].map((line) => line.file);
+
 /** @param {Report} report @param {Severity} severity */
 function body(report, severity) {
   const findings = report.findings.filter((finding) => finding.severity === severity);
   const hits = report.scan?.hits ?? [];
   const rest = unused(findings, hits);
   const program = report.new.name;
+  const short = shortener(files(report));
   if (findings.length === 0) return [h('p', { class: 'soft' }, severity === 'risky' ? 'Nothing changed that could alter a result.' : `No ${severity} changes.`)];
   if (severity === 'compatible') {
     return [
@@ -104,7 +139,7 @@ function body(report, severity) {
     ];
   }
   const cards = lines(hits, severity).map((line) => h('section', { class: 'card' },
-    h('h2', { class: 'file' }, `${line.file}, line ${line.line}`),
+    h('h2', { class: 'file', title: line.file }, `${short(line.file)}, line ${line.line}`),
     h('code', { class: 'source' }, pieces(line).map((piece) => (piece.marked ? h('mark', { class: severity === 'risky' && 'mid' }, piece.text) : piece.text))),
     h('div', { class: 'pairs' }, line.hits.map((hit) => explain(hit.finding)))));
   if (rest.length === 0) return cards;
@@ -157,11 +192,11 @@ export const argbreak = {
   what: 'Shows which of your script lines break after an update.',
   icon: 'M2 6H8M12 6H18M2 14H18M8 3L6.5 9M13.5 3L12 9',
   start: 'Compare versions',
-  defaults: { old: '', new: '', scripts: '', name: '' },
+  defaults: { old: '', new: '', scripts: '', name: '', probe: '' },
   live: pages,
 
   /** @param {import('../page.js').Context} ctx */
-  fields({ values, save, bridge, onDrop }) {
+  fields({ values, save, bridge, onDrop, watch }) {
     /** @param {'old' | 'new' | 'scripts'} name @param {string} text @param {string} hint @param {'file' | 'folder'} what */
     const tile = (name, text, hint, what) => {
       const input = h('input', {
@@ -191,6 +226,16 @@ export const argbreak = {
       id: 'field-name', name: 'name', value: values.name ?? '', placeholder: 'as the file is called', spellcheck: 'false', autocomplete: 'off',
       oninput: () => save({ name: name.value }),
     });
+    const extra = h('span', {}, ' The new version is also started with the options that seem gone, always together with --help.');
+    const box = h('input', { type: 'checkbox', name: 'probe', onchange: () => { save({ probe: box.checked ? 'yes' : '' }); show(); } });
+    box.checked = values.probe === 'yes';
+    const probe = h('label', { class: 'choice', hidden: true }, box, 'Try suspicious options for real, in an empty folder');
+    const show = () => { extra.hidden = probe.hidden || !box.checked; };
+    watch((can) => {
+      probe.hidden = !can.includes('probe');
+      show();
+    });
+    show();
     return [
       h('div', { class: 'fields' },
         tile('old', 'Old version', 'Drop a program', 'file'),
@@ -198,13 +243,14 @@ export const argbreak = {
         tile('scripts', 'Your scripts (optional)', 'Drop a folder', 'folder')),
       h('div', { class: 'fields' },
         h('div', { class: 'field' }, h('label', { for: 'field-name' }, 'Name of the program in your scripts'), h('div', { class: 'box' }, name))),
+      probe,
       h('p', { class: 'soft small' },
-        'Both programs are started with --help, in an empty folder. Only compare programs you trust. Instead of a program you can type a command such as python -m pip, or choose a snapshot of argbreak.'),
+        'Both programs are started with --help, in an empty folder. Only compare programs you trust. Instead of a program you can type a command such as python -m pip, or choose a snapshot of argbreak.', extra),
     ];
   },
 
-  /** @param {Record<string, string>} values */
-  request: (values) => ({ old: values.old, new: values.new, scripts: values.scripts?.trim() ? [values.scripts.trim()] : [], name: values.name ?? '' }),
+  /** @param {Record<string, string>} values @param {import('../bridge.js').Ability[]} can */
+  request: (values, can) => ({ probe: values.probe === 'yes' && can.includes('probe'), old: values.old, new: values.new, scripts: values.scripts?.trim() ? [values.scripts.trim()] : [], name: values.name ?? '' }),
 
   /** @param {Report} report @param {import('../run.js').Live} live */
   result(report, live) {
@@ -215,6 +261,7 @@ export const argbreak = {
     const first = SEVERITIES.find((severity) => number(severity) > 0) ?? 'breaking';
     show(first);
     const unresolved = report.scan?.unresolved ?? [];
+    const short = shortener(files(report));
     const unread = report.old.lines.uncertain + report.new.lines.uncertain;
     const same = label(report.old) === label(report.new);
     return {
@@ -227,7 +274,7 @@ export const argbreak = {
         shown,
         h('div', {},
           unresolved.length > 0 && more(`Show ${plural(unresolved.length, 'line')} that could not be checked`,
-            unresolved.map((line) => h('span', {}, `${line.file}, line ${line.line}: `, h('span', { class: 'mono small' }, line.text.trim()), ` (${line.reason})`))),
+            unresolved.map((line) => h('span', { title: line.file }, `${short(line.file)}, line ${line.line}: `, h('span', { class: 'mono small' }, line.text.trim()), ` (${line.reason})`))),
           unread > 0 && h('p', { class: 'soft small' }, `${plural(unread, 'line')} of the help text could not be read, so something may be missing here.`)),
       ],
     };

@@ -1,7 +1,7 @@
 // What is known about a run while it goes on. Pure functions, so that they can be tested
 // without a window.
 
-import { count, duration } from './format.js';
+import { capital, count, duration } from './format.js';
 import { idle, kindOf } from './strip.js';
 
 /**
@@ -53,12 +53,12 @@ export function checks(live, progress) {
     const segment = segments[i];
     if (segment && (segment.kind === 'idle' || segment.kind === 'active')) segments[i] = { ...segment, kind: 'seen' };
   }
-  const title = progress.message || progress.name;
+  const title = capital(progress.message || progress.name);
   if (progress.verdict !== undefined) {
     if (done > 0) segments[done - 1] = { name: title, kind: kindOf(progress.verdict) };
     return { ...live, segments, text: `Checked ${done} of ${total}: ${title}` };
   }
-  if (progress.name === 'baseline') return { ...live, segments, text: title };
+  if (progress.name === 'baseline' || progress.name === 'control') return { ...live, segments, text: title };
   if (done < total) segments[done] = { name: title, kind: 'active' };
   return { ...live, segments, text: `Checking ${Math.min(done + 1, total)} of ${total}: ${title}` };
 }

@@ -45,7 +45,7 @@ function open(id, focus = true) {
   targets = new Map();
   const page = PAGES.find((p) => p.id === id);
   if (page) {
-    const built = toolPage(page, { bridge, session, announce, onDrop: (area, take) => targets.set(area, take) });
+    const built = toolPage(page, { bridge, session, announce, windows, onDrop: (area, take) => targets.set(area, take) });
     refresh = built.update;
     place.replaceChildren(built.element);
   } else {
@@ -106,9 +106,10 @@ function markBusy() {
 
 /** @type {import('./bridge.js').Tool | null} */
 let only = null;
+let windows = false;
 
 async function begin() {
-  ({ only } = await bridge.init());
+  ({ only, windows } = await bridge.init());
   if (only) {
     // A window for a single tool has nothing to choose.
     document.body.classList.add('single');
