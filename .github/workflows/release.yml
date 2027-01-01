@@ -107,6 +107,15 @@ jobs:
           # There is no FUSE for the AppImage here.
           APPIMAGE_EXTRACT_AND_RUN: 1
         run: |
+          # linuxdeploy rewrites every program for the AppImage, and the tools do not survive
+          # that. So put the original ones back and pack the folder again.
+          (
+            cd target/release/bundle/appimage
+            rm ./*.AppImage
+            cp -v "$GITHUB_WORKSPACE"/tools/* ./*.AppDir/usr/lib/benchrack/tools/
+            pack=$(find ~/.cache/tauri -name 'linuxdeploy-plugin-appimage*.AppImage' | head -n 1)
+            ARCH=x86_64 "$pack" --appdir ./*.AppDir
+          )
           mkdir -p dist
           cp target/release/bundle/deb/*.deb "dist/$NAME.deb"
           cp target/release/bundle/appimage/*.AppImage "dist/$NAME.AppImage"
