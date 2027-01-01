@@ -86,6 +86,8 @@ fn open(only: Option<Tool>, check: bool) -> ExitCode {
                 .title(only.map_or("benchrack", Tool::name))
                 .inner_size(size.0, size.1)
                 .min_inner_size(360.0, 420.0)
+                // F5 would load the page again and forget a tool that is running.
+                .browser_accelerator_keys(false)
                 .background_color(Color(0xe9, 0xed, 0xef, 0xff))
                 // Links in the page have no address, so nothing ever has to be loaded.
                 .on_navigation(|url| url.scheme() == "tauri" || url.host_str() == Some("tauri.localhost"))
@@ -151,7 +153,9 @@ fn dragged(window: &tauri::Window, event: &DragDropEvent) {
         DragDropEvent::Leave => ("leave", [].as_slice(), None),
         _ => return,
     };
-    let scale = window.scale_factor().unwrap_or(1.0);
+    // Only Windows reports pixels of the screen. The others count as the page does, although
+    // the type says something else.
+    let scale = if cfg!(windows) { window.scale_factor().unwrap_or(1.0) } else { 1.0 };
     let (x, y) = position.map_or((-1.0, -1.0), |p| (p.x / scale, p.y / scale));
     let paths = paths.iter().map(|path| path.display().to_string()).collect();
     if let Some(channel) = &*lock(&window.state::<App>().drops) {

@@ -31,7 +31,7 @@ pub struct App {
     pub closing: Cancel,
     /// How many of them there are.
     pub asking: AtomicUsize,
-    /// Folders named in the last report. Only these can be opened.
+    /// Folders named in the last report of crashdummy. Only these can be opened.
     pub folders: Mutex<Vec<PathBuf>>,
     pub drops: Mutex<Option<Channel<Drop>>>,
 }
@@ -125,7 +125,7 @@ pub fn start(handle: AppHandle, request: Request, events: Channel<Event>) -> Res
     let outcome = execute(&handle, &request, &cancel, &events);
     *lock(&app.running) = None;
     let outcome = outcome?;
-    if let Outcome::Report { report, .. } = &outcome {
+    if let (Outcome::Report { report, .. }, Request::Crashdummy(_)) = (&outcome, &request) {
         *lock(&app.folders) = folders(report);
     }
     Ok(outcome)
@@ -159,8 +159,11 @@ fn execute(
 }
 
 fn own_folders(handle: &AppHandle) -> Option<Own> {
-    let cache = crate::own_folder().or_else(|| handle.path().app_cache_dir().ok())?;
-    failures::folders(&cache).ok()
+    failures::folders(&cache(handle)?).ok()
+}
+
+fn cache(handle: &AppHandle) -> Option<PathBuf> {
+    crate::own_folder().or_else(|| handle.path().app_cache_dir().ok())
 }
 
 /// The `folder` of every finding.
@@ -224,9 +227,8 @@ pub fn choose(handle: AppHandle, what: What) -> Option<String> {
 #[tauri::command(async)]
 pub fn open_folder(handle: AppHandle, path: PathBuf) -> Result<(), String> {
     let known = lock(&handle.state::<App>().folders).contains(&path);
-    // Opening a file could start a program.
-    if !known || !path.is_dir() {
-        return Err(format!("{} is not a folder of the last report.", path.display()));
+    if !known || !cache(&handle).is_some_and(|own| failures::is_one(&own, &path)) {
+        return Err("The folder is not there any more. Only those of the last runs are kept.".into());
     }
     handle.opener().open_path(path.display().to_string(), None::<&str>).map_err(|error| error.to_string())
 }

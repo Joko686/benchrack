@@ -39,6 +39,20 @@ function marks(stars) {
   }));
 }
 
+/** @param {string} folder @param {import('../bridge.js').Bridge} bridge */
+function folderButton(folder, bridge) {
+  const answer = h('span', { role: 'status', class: 'soft' });
+  const open = async () => {
+    answer.textContent = '';
+    try {
+      await bridge.openFolder(folder);
+    } catch (error) {
+      answer.textContent = String(error);
+    }
+  };
+  return [h('button', { type: 'button', class: 'quiet', onclick: open }, 'Open failure folder'), answer];
+}
+
 /** @param {Check} check @param {import('../bridge.js').Bridge} bridge */
 function problem(check, bridge) {
   const failed = check.verdict === 'fail';
@@ -53,7 +67,7 @@ function problem(check, bridge) {
       finding.reproduce && h('code', { class: 'command' }, finding.reproduce),
       h('div', { class: 'bar' },
         finding.reproduce && copyButton(finding.reproduce),
-        finding.folder && h('button', { type: 'button', class: 'quiet', onclick: () => bridge.openFolder(finding.folder ?? '') }, 'Open failure folder')),
+        finding.folder && folderButton(finding.folder, bridge)),
     ]));
 }
 

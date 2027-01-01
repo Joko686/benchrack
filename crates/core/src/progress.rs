@@ -1,6 +1,7 @@
 //! The lines that a tool writes to standard error with `--progress json`.
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 /// Longer texts are cut. They are only shown, never evaluated.
 const MAX_TEXT: usize = 2000;
@@ -50,13 +51,31 @@ pub fn read(line: &str) -> Option<Line> {
     (!text.is_empty()).then_some(Line::Text(text))
 }
 
+/// Takes control characters out of all texts of a report.
+pub fn clean(report: &mut Value) {
+    match report {
+        Value::String(text) => {
+            if text.chars().any(|c| c.is_control() || reorders(c)) {
+                *text = without_controls(text, usize::MAX);
+            }
+        }
+        Value::Array(list) => list.iter_mut().for_each(clean),
+        Value::Object(fields) => fields.values_mut().for_each(clean),
+        _ => {}
+    }
+}
+
 /// Without colour sequences and other control characters, and not endlessly long.
 pub fn printable(text: &str) -> String {
+    without_controls(text, MAX_TEXT)
+}
+
+fn without_controls(text: &str, most: usize) -> String {
     let mut out = String::new();
     let mut chars = text.chars().peekable();
     let mut count = 0;
     while let Some(c) = chars.next() {
-        if count == MAX_TEXT {
+        if count == most {
             out.push('…');
             break;
         }
@@ -68,7 +87,7 @@ pub fn printable(text: &str) -> String {
             }
             continue;
         }
-        if c == '\t' {
+        if c == '\t' || c == '\n' {
             out.push(' ');
         } else if !c.is_control() && !reorders(c) {
             out.push(c);
@@ -95,6 +114,21 @@ mod tests {
             Some(Line::Progress(progress)) => progress,
             other => panic!("{other:?}"),
         }
+    }
+
+    #[test]
+    fn a_report_is_cleaned_at_every_depth() {
+        let long = "x".repeat(MAX_TEXT + 10);
+        let mut report = serde_json::json!({
+            "schema": 1, "name": "a\u{1b}[31mb", "long": format!("{long}\u{7}"),
+            "list": [{"path": "gnp\u{202e}exe", "line": "one\ntwo", "same": " ü "}, null, true],
+        });
+        clean(&mut report);
+        let expected = serde_json::json!({
+            "schema": 1, "name": "ab", "long": long,
+            "list": [{"path": "gnpexe", "line": "one two", "same": " ü "}, null, true],
+        });
+        assert_eq!(report, expected);
     }
 
     #[test]
