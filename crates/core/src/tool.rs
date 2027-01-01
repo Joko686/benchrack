@@ -8,10 +8,11 @@ pub enum Tool {
     Crashdummy,
     Argbreak,
     Whatgrew,
+    Redtape,
 }
 
 impl Tool {
-    pub const ALL: [Tool; 3] = [Tool::Crashdummy, Tool::Argbreak, Tool::Whatgrew];
+    pub const ALL: [Tool; 4] = [Tool::Crashdummy, Tool::Argbreak, Tool::Whatgrew, Tool::Redtape];
 
     /// Name of the program, without `.exe`.
     pub fn name(self) -> &'static str {
@@ -19,6 +20,7 @@ impl Tool {
             Tool::Crashdummy => "crashdummy",
             Tool::Argbreak => "argbreak",
             Tool::Whatgrew => "whatgrew",
+            Tool::Redtape => "redtape",
         }
     }
 
@@ -101,6 +103,6 @@ mod tests {
     #[test]
     fn tools_are_found_by_name() {
         assert_eq!(Tool::from_name("Whatgrew"), Some(Tool::Whatgrew));
-        assert_eq!(Tool::from_name("redtape"), None);
+        assert_eq!(Tool::from_name("redtapes"), None);
     }
 }

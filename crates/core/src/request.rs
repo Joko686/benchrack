@@ -15,6 +15,7 @@ pub enum Request {
     Crashdummy(Crash),
     Argbreak(Compare),
     Whatgrew(Growth),
+    Redtape(Readme),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -66,9 +67,23 @@ pub enum Since {
     First,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Readme {
+    pub file: PathBuf,
+    /// Where to look for programs first, for example the folder of a fresh build.
+    #[serde(default)]
+    pub path: PathBuf,
+    /// Write the new output into the file before it is checked.
+    #[serde(default)]
+    pub update: bool,
+}
+
 /// How to start a tool.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Call {
+    /// Arguments of a run without a report that has to succeed before.
+    pub first: Option<Vec<OsString>>,
     pub args: Vec<OsString>,
     /// `None` runs the tool in the folder of its own program.
     pub folder: Option<PathBuf>,
@@ -89,6 +104,7 @@ impl Request {
             Request::Crashdummy(_) => Tool::Crashdummy,
             Request::Argbreak(_) => Tool::Argbreak,
             Request::Whatgrew(_) => Tool::Whatgrew,
+            Request::Redtape(_) => Tool::Redtape,
         }
     }
 
@@ -135,7 +151,7 @@ impl Request {
                 args.extend(["--dir".into(), folder.clone().into(), "--".into()]);
                 args.extend(command.into_iter().map(OsString::from));
                 // A relative program such as `build.cmd` is looked up from here.
-                Ok(Call { args, folder: Some(folder) })
+                Ok(Call { first: None, args, folder: Some(folder) })
             }
             Request::Argbreak(compare) => {
                 let old = given(&compare.old, "Choose the old version.")?;
@@ -160,7 +176,7 @@ impl Request {
                 for path in &compare.scripts {
                     args.push(existing(path)?.into());
                 }
-                Ok(Call { args, folder: None })
+                Ok(Call { first: None, args, folder: None })
             }
             Request::Whatgrew(growth) => {
                 // Absolute, so it cannot be taken for an option. `--` has another meaning here.
@@ -173,7 +189,29 @@ impl Request {
                     Since::First => "first",
                 };
                 args.extend(["--since".into(), since.into(), folder.into()]);
-                Ok(Call { args, folder: None })
+                Ok(Call { first: None, args, folder: None })
+            }
+            Request::Redtape(readme) => {
+                if readme.file.as_os_str().is_empty() {
+                    return Err("Choose a README.".into());
+                }
+                let file = existing(&readme.file)?;
+                if !file.is_file() {
+                    return Err(format!("{} is not a file.", file.display()));
+                }
+                let mut ends: Vec<OsString> = Vec::new();
+                if !readme.path.as_os_str().is_empty() {
+                    ends.extend(["--path".into(), existing_folder(&readme.path)?.into()]);
+                }
+                // Absolute, so it cannot be taken for an option.
+                ends.push(file.into());
+                args.push("check".into());
+                common(&mut args);
+                args.extend(ends.iter().cloned());
+                let first = readme
+                    .update
+                    .then(|| ["update".into(), "--yes".into()].into_iter().chain(ends).collect());
+                Ok(Call { first, args, folder: None })
             }
         }
     }
@@ -272,6 +310,29 @@ mod tests {
         );
         assert_eq!(call.folder.as_deref(), Some(dir.path()));
         assert!(!texts(&request.call(&[], None).unwrap()).contains(&"--progress"));
+    }
+
+    #[test]
+    fn a_readme_is_checked_and_updated() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().to_str().unwrap();
+        let file = dir.path().join("READ ME.md");
+        std::fs::write(&file, "").unwrap();
+        let file = file.to_str().unwrap();
+        let call = read(serde_json::json!({"tool": "redtape", "file": file})).call(ALL, None).unwrap();
+        assert_eq!(texts(&call), ["check", "--json", "--progress", "json", file]);
+        assert_eq!(call.first, None);
+        let call = read(serde_json::json!({"tool": "redtape", "file": file, "path": folder, "update": true}))
+            .call(&[], None)
+            .unwrap();
+        assert_eq!(texts(&call), ["check", "--json", "--path", folder, file]);
+        assert_eq!(call.first.unwrap(), ["update", "--yes", "--path", folder, file]);
+        for bad in ["", "README.md", folder] {
+            assert!(
+                read(serde_json::json!({"tool": "redtape", "file": bad})).call(ALL, None).is_err(),
+                "{bad}"
+            );
+        }
     }
 
     #[test]

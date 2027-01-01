@@ -94,20 +94,28 @@ pub fn probe(tool: Tool, places: &Places, cancel: &Cancel) -> Status {
         Ok(version) => version,
         Err(reason) => return Status::Broken { path, reason },
     };
+    // redtape does not say its name there, and has its options below a command.
+    let help: &[OsString] =
+        if tool == Tool::Redtape { &["check".into(), "--help".into()] } else { &["--help".into()] };
+    let help = ask(&path, help, cancel).unwrap_or_default();
+    if tool == Tool::Redtape && !help.contains("Usage: redtape check") {
+        return Status::Broken { path, reason: other(tool) };
+    }
     if !tool.fits(version) {
         return Status::Misfit { path, version, oldest: tool.oldest(), too_new: tool.too_new() };
     }
-    let can = ask(&path, &["--help".into()], cancel).map(|help| abilities(&help)).unwrap_or_default();
-    Status::Ready { path, origin, version, can }
+    Status::Ready { path, origin, version, can: abilities(&help) }
 }
 
 fn read_version(tool: Tool, text: &str) -> Result<Version, String> {
-    let mut words = text.split_whitespace();
-    let name = words.next();
-    match words.next().and_then(Version::parse) {
-        Some(version) if name == Some(tool.name()) => Ok(version),
-        _ => Err(format!("This program does not answer like {}.", tool.name())),
-    }
+    let text = text.trim();
+    let named = text.strip_prefix(tool.name()).filter(|rest| rest.starts_with(' '));
+    let version = if tool == Tool::Redtape { named.or(Some(text)) } else { named };
+    version.and_then(|rest| Version::parse(rest.split_whitespace().next()?)).ok_or_else(|| other(tool))
+}
+
+fn other(tool: Tool) -> String {
+    format!("This program does not answer like {}.", tool.name())
 }
 
 /// The standard output of the program with these arguments.
@@ -165,5 +173,9 @@ mod tests {
         for other in ["", "0.1.0", "argbreak 0.1.0", "whatgrew", "whatgrew next"] {
             assert!(read(other).is_err(), "{other}");
         }
+        for text in ["0.1.0\n", "redtape 0.1.0 (abc)"] {
+            assert_eq!(read_version(Tool::Redtape, text).unwrap().to_string(), "0.1.0");
+        }
+        assert!(read_version(Tool::Redtape, "argbreak 0.1.0").is_err());
     }
 }

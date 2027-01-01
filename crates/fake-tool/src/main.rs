@@ -44,14 +44,29 @@ fn main() -> ExitCode {
         } else {
             "0.1.0"
         };
-        println!("{name} {version}");
+        if name == "redtape" {
+            println!("{version}");
+        } else {
+            println!("{name} {version}");
+        }
         return ExitCode::SUCCESS;
     }
     if args.iter().any(|a| a == "--help") {
-        println!("Usage: {name}\n  --json");
+        let command = args.first().filter(|first| *first == "check").map_or("", |_| " check");
+        println!("Usage: {name}{command}\n  --json");
         if !does("no-progress") {
             println!("  --progress <FORMAT>");
         }
+        return ExitCode::SUCCESS;
+    }
+
+    if args.first().is_some_and(|first| first == "update") {
+        if does("refuses") {
+            eprintln!("{name}: nothing was written, because a command failed");
+            return ExitCode::from(1);
+        }
+        println!("wrote README.md");
+        let _ = std::fs::write(own.with_extension("updated"), args.join(" "));
         return ExitCode::SUCCESS;
     }
 
@@ -109,7 +124,8 @@ fn main() -> ExitCode {
     eprintln!(r#"{{"event":"finished","name":"{name}","done":2,"total":2,"message":"ends"}}"#);
     let quoted: Vec<String> =
         args.iter().map(|a| format!("\"{}\"", a.replace('\\', "\\\\").replace('"', "\\\""))).collect();
-    println!(r#"{{"schema":1,"args":[{}]}}"#, quoted.join(","));
+    let number = if name == "redtape" { "format" } else { "schema" };
+    println!(r#"{{"{number}":1,"args":[{}]}}"#, quoted.join(","));
     // As crashdummy does after a failed check.
     ExitCode::from(1)
 }

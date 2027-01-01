@@ -5,13 +5,14 @@ use benchrack_core::tool::Tool;
 pub const HELP: &str = "\
 Usage: benchrack [--tool NAME] [--check]
 
-  --tool NAME  open a window for one tool: crashdummy, argbreak or whatgrew
+  --tool NAME  open a window for one tool: crashdummy, argbreak,
+               whatgrew or redtape
   --check      open the window, say which tools were found, and close it again
   --version    print the version
   --help       print this text
 
-A copy of this program called crashdummy-gui, argbreak-gui or whatgrew-gui
-opens the window of that tool.";
+A copy of this program called like a tool with -gui at the end, for example
+crashdummy-gui, opens the window of that tool.";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Action {

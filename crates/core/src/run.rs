@@ -3,7 +3,7 @@
 use std::ffi::OsString;
 use std::io::{BufRead, BufReader, Read};
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::{Command, ExitStatus, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
@@ -65,22 +65,79 @@ enum Heard {
     Report(Vec<u8>),
 }
 
+/// What is left of a program that has ended.
+struct Ended {
+    text: Vec<u8>,
+    notes: Vec<String>,
+    status: Option<ExitStatus>,
+}
+
+impl Ended {
+    fn without(self, what: &str) -> Outcome {
+        let code = self.status.and_then(|s| s.code()).map(|code| format!(" with exit code {code}"));
+        failed(format!("The tool ended{} without {what}.", code.unwrap_or_default()), self.notes)
+    }
+}
+
 /// Blocks until the tool has ended. `on_progress` is called on this thread.
 pub fn run(program: &Path, call: &Call, cancel: &Cancel, mut on_progress: impl FnMut(Progress)) -> Outcome {
-    let mut command = command(program, &call.args);
-    match call.folder.as_deref().or_else(|| program.parent()) {
+    if let Some(first) = &call.first {
+        match finish(program, first, call.folder.as_deref(), cancel, &mut on_progress) {
+            Ok(ended) if ended.status.is_some_and(|status| status.success()) => {}
+            Ok(ended) => return ended.without("doing its work"),
+            Err(outcome) => return outcome,
+        }
+    }
+    match finish(program, &call.args, call.folder.as_deref(), cancel, &mut on_progress) {
+        Ok(ended) => read_report(ended),
+        Err(outcome) => outcome,
+    }
+}
+
+fn read_report(ended: Ended) -> Outcome {
+    // The exit code is no sign of failure: crashdummy ends with 1 when a check failed.
+    let Ok(mut report) = serde_json::from_slice::<Value>(&ended.text) else {
+        return ended.without("a report");
+    };
+    // redtape calls the number differently.
+    let schema = report.get("schema").or_else(|| report.get("format"));
+    match schema.map(Value::as_u64) {
+        Some(Some(SCHEMA)) => {
+            progress::clean(&mut report);
+            Outcome::Report { report, notes: ended.notes }
+        }
+        Some(_) => {
+            let reason = "This version of the tool writes reports that benchrack cannot read yet.";
+            failed(reason.into(), ended.notes)
+        }
+        None => ended.without("a report"),
+    }
+}
+
+/// Runs the program until it ends. The error is an outcome without a report.
+fn finish(
+    program: &Path,
+    args: &[OsString],
+    folder: Option<&Path>,
+    cancel: &Cancel,
+    on_progress: &mut impl FnMut(Progress),
+) -> Result<Ended, Outcome> {
+    let mut command = command(program, args);
+    match folder.or_else(|| program.parent()) {
         Some(folder) => command.current_dir(folder),
         None => &mut command,
     };
     if cancel.requested() {
-        return Outcome::Cancelled;
+        return Err(Outcome::Cancelled);
     }
     let mut tree = match Tree::start(&mut command) {
         Ok(tree) => tree,
-        Err(error) => return failed(format!("{} could not be started: {error}", program.display()), vec![]),
+        Err(error) => {
+            return Err(failed(format!("{} could not be started: {error}", program.display()), vec![]));
+        }
     };
     let (Some(out), Some(err)) = (tree.child().stdout.take(), tree.child().stderr.take()) else {
-        return failed("The output of the tool could not be read.".into(), vec![]);
+        return Err(failed("The output of the tool could not be read.".into(), vec![]));
     };
 
     let (sender, heard) = mpsc::channel();
@@ -114,11 +171,11 @@ pub fn run(program: &Path, call: &Call, cancel: &Cancel, mut on_progress: impl F
         }
         if cancel.requested() {
             tree.stop(PATIENCE);
-            return Outcome::Cancelled;
+            return Err(Outcome::Cancelled);
         }
         if text.len() as u64 > MAX_REPORT {
             tree.kill();
-            return failed("The report of the tool is too long to be shown.".into(), notes);
+            return Err(failed("The report of the tool is too long to be shown.".into(), notes));
         }
         if status.is_none()
             && let Ok(Some(ended)) = tree.try_wait()
@@ -134,27 +191,14 @@ pub fn run(program: &Path, call: &Call, cancel: &Cancel, mut on_progress: impl F
     };
     if cancel.requested() {
         tree.stop(PATIENCE);
-        return Outcome::Cancelled;
+        return Err(Outcome::Cancelled);
     }
 
-    // The exit code is no sign of failure: crashdummy ends with 1 when a check failed.
-    match serde_json::from_slice::<Value>(&text) {
-        Ok(mut report) if report.get("schema").and_then(Value::as_u64) == Some(SCHEMA) => {
-            progress::clean(&mut report);
-            Outcome::Report { report, notes }
-        }
-        Ok(report) if report.get("schema").is_some() => {
-            failed("This version of the tool writes reports that benchrack cannot read yet.".into(), notes)
-        }
-        _ => {
-            let code = status.and_then(|s| s.code()).map(|code| format!(" with exit code {code}"));
-            failed(format!("The tool ended{} without a report.", code.unwrap_or_default()), notes)
-        }
-    }
+    Ok(Ended { text, notes, status })
 }
 
 /// A tool that has closed its output normally ends at once.
-fn wait(tree: &mut Tree, cancel: &Cancel) -> Option<std::process::ExitStatus> {
+fn wait(tree: &mut Tree, cancel: &Cancel) -> Option<ExitStatus> {
     while !cancel.requested() {
         match tree.try_wait() {
             Ok(None) => std::thread::sleep(Duration::from_millis(10)),
