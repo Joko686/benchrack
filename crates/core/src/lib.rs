@@ -2,6 +2,7 @@
 //! into arguments, running a tool and ending it with all of its children.
 
 pub mod console;
+pub mod failures;
 pub mod history;
 pub mod locate;
 pub mod probe;
