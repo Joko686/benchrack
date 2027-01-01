@@ -2,5 +2,6 @@
 //! into arguments, running a tool and ending it with all of its children.
 
 pub mod progress;
+pub mod request;
 pub mod tool;
 pub mod words;
