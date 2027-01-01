@@ -32,6 +32,18 @@ fn fake_tool() -> &'static Path {
     })
 }
 
+#[cfg(windows)]
+fn put(program: &Path, there: &Path) {
+    std::fs::copy(program, there).unwrap();
+}
+
+/// Linux does not start a program that is open for writing. With a copy it could be: another
+/// test that starts a program at that moment hands the open file on to it.
+#[cfg(unix)]
+fn put(program: &Path, there: &Path) {
+    std::fs::hard_link(program, there).unwrap();
+}
+
 struct Fake {
     dir: tempfile::TempDir,
     tool: Tool,
@@ -39,8 +51,9 @@ struct Fake {
 
 impl Fake {
     fn new(tool: Tool, does: &str) -> Fake {
-        let dir = tempfile::tempdir().unwrap();
-        std::fs::copy(fake_tool(), dir.path().join(tool.file_name())).unwrap();
+        // Beside the original, because a link cannot lead to another disk.
+        let dir = tempfile::tempdir_in(fake_tool().parent().unwrap()).unwrap();
+        put(fake_tool(), &dir.path().join(tool.file_name()));
         let fake = Fake { dir, tool };
         std::fs::write(fake.path().with_extension("does"), does).unwrap();
         fake
