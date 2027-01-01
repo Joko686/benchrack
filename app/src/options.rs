@@ -42,9 +42,9 @@ pub fn read(program: &str, args: &[String]) -> Result<Action, String> {
 }
 
 fn tool(name: Option<&str>) -> Result<Tool, String> {
-    let name = name.ok_or("--tool needs a name: crashdummy, argbreak or whatgrew")?;
+    let name = name.ok_or("--tool needs a name: crashdummy, argbreak, whatgrew or redtape")?;
     Tool::from_name(name)
-        .ok_or_else(|| format!("unknown tool '{name}', expected crashdummy, argbreak or whatgrew"))
+        .ok_or_else(|| format!("unknown tool '{name}', expected crashdummy, argbreak, whatgrew or redtape"))
 }
 
 #[cfg(test)]
