@@ -1,0 +1,95 @@
+// What is known about a run while it goes on. Pure functions, so that they can be tested
+// without a window.
+
+import { count, duration } from './format.js';
+import { idle, kindOf } from './strip.js';
+
+/**
+ * @typedef {import('./strip.js').Segment} Segment
+ * @typedef {{ event: 'started' | 'step' | 'finished', name: string, done: number, total: number | null,
+ *   message: string, verdict?: string }} Progress
+ * @typedef {{ segments: Segment[], text: string, files: number | null, tick: number }} Live
+ */
+
+/** Bars of a run that does not know how many steps it has. */
+const UNKNOWN = 24;
+/** A tool may claim any number of steps. */
+const MOST_STEPS = 10_000;
+
+/** @param {number | null} [files]  number of files last time, if the run counts files */
+export function begin(files = null) {
+  return /** @type {Live} */ ({ segments: idle(UNKNOWN), text: '', files, tick: 0 });
+}
+
+/**
+ * An older tool says nothing while it runs. Shows at least that it does.
+ * @param {Live} live
+ * @param {number} ms  since the start
+ * @returns {Live}
+ */
+export function waiting(live, ms) {
+  const tick = live.tick + 1;
+  return { ...live, segments: wandering(tick), text: `Running, ${duration(ms)}`, tick };
+}
+
+/** Three bars that move to the right. @param {number} tick */
+function wandering(tick) {
+  return idle(UNKNOWN).map((segment, i) => ((i + UNKNOWN - (tick % UNKNOWN)) % UNKNOWN < 3 ? { ...segment, kind: /** @type {const} */ ('seen') } : segment));
+}
+
+/**
+ * crashdummy: a known number of checks. A step without a verdict says what runs now, one
+ * with a verdict how it ended.
+ * @param {Live} live
+ * @param {Progress} progress
+ * @returns {Live}
+ */
+export function checks(live, progress) {
+  const total = Math.min(progress.total ?? 0, MOST_STEPS);
+  if (progress.event !== 'step' || total === 0) return { ...live, text: progress.message || live.text };
+  const segments = live.segments.length === total ? live.segments.slice() : idle(total);
+  const done = Math.min(progress.done, total);
+  for (let i = 0; i < done; i += 1) {
+    const segment = segments[i];
+    if (segment && (segment.kind === 'idle' || segment.kind === 'active')) segments[i] = { ...segment, kind: 'seen' };
+  }
+  const title = progress.message || progress.name;
+  if (progress.verdict !== undefined) {
+    if (done > 0) segments[done - 1] = { name: title, kind: kindOf(progress.verdict) };
+    return { ...live, segments, text: `Checked ${done} of ${total}: ${title}` };
+  }
+  if (progress.name === 'baseline') return { ...live, segments, text: title };
+  if (done < total) segments[done] = { name: title, kind: 'active' };
+  return { ...live, segments, text: `Checking ${Math.min(done + 1, total)} of ${total}: ${title}` };
+}
+
+/**
+ * argbreak: help pages are discovered on the way, so there is often no total.
+ * @param {Live} live
+ * @param {Progress} progress
+ * @returns {Live}
+ */
+export function pages(live, progress) {
+  if (progress.event !== 'step') return { ...live, text: progress.message || live.text };
+  const names = live.segments.filter((s) => s.kind === 'seen');
+  if (names.length < MOST_STEPS) names.push({ name: progress.name, kind: 'seen' });
+  const rest = Math.max(UNKNOWN, Math.min(progress.total ?? 0, MOST_STEPS)) - names.length;
+  return { ...live, segments: [...names, ...idle(Math.max(rest, 0))], text: `Reading ${progress.name || progress.message}` };
+}
+
+/**
+ * whatgrew: counts files. The number of last time is a good guess for this time.
+ * @param {Live} live
+ * @param {Progress} progress
+ * @returns {Live}
+ */
+export function files(live, progress) {
+  const tick = live.tick + 1;
+  const text = `${progress.event === 'finished' ? 'Comparing' : 'Scanning'}, ${progress.message || `${count(progress.done)} files`}`;
+  if (progress.event === 'started') return { ...live, text: progress.message || live.text };
+  const known = progress.event === 'finished' ? progress.done : live.files;
+  if (!known) return { ...live, segments: wandering(tick), text, tick };
+  const full = Math.floor(Math.min(progress.done / known, 1) * UNKNOWN);
+  const segments = idle(UNKNOWN).map((segment, i) => (i < full ? { ...segment, kind: /** @type {const} */ ('seen') } : segment));
+  return { ...live, segments, text, tick };
+}
