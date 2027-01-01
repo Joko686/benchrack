@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "check": "tsc --noEmit",
-    "test": "node --test tests/ui/",
+    "test": "node --test \"tests/ui/*.test.js\"",
     "tools": "node scripts/tools.mjs",
     "tauri": "tauri"
   },
