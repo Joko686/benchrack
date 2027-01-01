@@ -73,5 +73,26 @@
         "sha256": "230af7cdadd6a1c1686883eb36dc86225b473115639be23042fab1115567052a"
       }
     }
+  },
+  "redtape": {
+    "version": "0.1.0",
+    "files": {
+      "x86_64-pc-windows-msvc": {
+        "name": "redtape-0.1.0-windows-x86_64.zip",
+        "sha256": "1928fae98a8ddd80c0da0898fb55d5728843e36b1747923ddebfa8560b13af18"
+      },
+      "x86_64-unknown-linux-musl": {
+        "name": "redtape-0.1.0-linux-x86_64.tar.gz",
+        "sha256": "805a8ebcffc0023044dfd48d79f60e8720be98a1c125eb29f93b5b38825a3329"
+      },
+      "aarch64-unknown-linux-musl": {
+        "name": "redtape-0.1.0-linux-arm64.tar.gz",
+        "sha256": "98b8664e228a2e7dfde93b12031b2ddb40706c8154b4adc209a773160cf55d56"
+      },
+      "aarch64-apple-darwin": {
+        "name": "redtape-0.1.0-macos-arm64.tar.gz",
+        "sha256": "8f0616dca9398701f26bcb6449348882c3b74a976e15f8546a39c13868f155a3"
+      }
+    }
   }
 }

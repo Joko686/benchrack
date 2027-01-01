@@ -119,9 +119,10 @@ jobs:
           mkdir -p dist
           cp target/release/bundle/deb/*.deb "dist/$NAME.deb"
           cp target/release/bundle/appimage/*.AppImage "dist/$NAME.AppImage"
-          xvfb-run -a node scripts/started.mjs "dist/$NAME.AppImage"
+          # redtape needs a newer system than this one, see the job `newer`.
+          xvfb-run -a node scripts/started.mjs "dist/$NAME.AppImage" redtape
           sudo apt-get install -y "./dist/$NAME.deb"
-          xvfb-run -a node scripts/started.mjs /usr/bin/benchrack
+          xvfb-run -a node scripts/started.mjs /usr/bin/benchrack redtape
 
       - name: Collect, install and start (macOS)
         if: runner.os == 'macOS'
@@ -140,8 +141,31 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
+  newer:
+    name: start on a newer Linux
+    needs: [check, build]
+    runs-on: ubuntu-24.04
+    env:
+      NAME: benchrack-${{ needs.check.outputs.version }}-linux-x64
+      APPIMAGE_EXTRACT_AND_RUN: 1
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v8
+        with:
+          name: files-linux-x64
+          path: dist
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb "./dist/$NAME.deb"
+          chmod +x "dist/$NAME.AppImage"
+          xvfb-run -a node scripts/started.mjs /usr/bin/benchrack
+          xvfb-run -a node scripts/started.mjs "dist/$NAME.AppImage"
+
   checksums:
-    needs: build
+    needs: [build, newer]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v8

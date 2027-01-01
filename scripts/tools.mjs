@@ -18,6 +18,13 @@ const TARGETS = {
   'darwin-x64': 'x86_64-apple-darwin',
   'darwin-arm64': 'aarch64-apple-darwin',
 };
+/** redtape names its files in its own way. It has none for the other targets. */
+const OTHER_NAMES = {
+  'x86_64-pc-windows-msvc': 'windows-x86_64',
+  'x86_64-unknown-linux-musl': 'linux-x86_64',
+  'aarch64-unknown-linux-musl': 'linux-arm64',
+  'aarch64-apple-darwin': 'macos-arm64',
+};
 
 /** @type {Record<string, { version: string, files: Record<string, { name: string, sha256: string }> }>} */
 const list = JSON.parse(readFileSync(LIST, 'utf8'));
@@ -41,7 +48,10 @@ async function fetchAll(folder, target) {
   mkdirSync(folder, { recursive: true });
   await Promise.all(Object.entries(list).map(async ([tool, { version, files }]) => {
     const file = files[target];
-    if (!file) throw new Error(`${tool} has no program for ${target}`);
+    if (!file) {
+      console.log(`${tool} has no program for ${target}`);
+      return;
+    }
     const response = await get(`https://github.com/Joko686/${tool}/releases/download/v${version}/${file.name}`);
     const bytes = Buffer.from(await response.arrayBuffer());
     const sum = createHash('sha256').update(bytes).digest('hex');
@@ -79,10 +89,16 @@ async function pin(tool, version) {
   /** @type {Record<string, { name: string, sha256: string }>} */
   const files = {};
   for (const target of Object.values(TARGETS)) {
-    const asset = release.assets.find((/** @type {{ name: string }} */ a) => a.name.includes(target));
-    if (!asset?.digest?.startsWith('sha256:')) throw new Error(`${tool} ${version} has no program for ${target}`);
+    const other = OTHER_NAMES[/** @type {keyof typeof OTHER_NAMES} */ (target)];
+    const asset = release.assets.find((/** @type {{ name: string }} */ a) => a.name.includes(target) || (other && a.name.includes(other)));
+    if (!asset) {
+      console.log(`${tool} ${version} has no program for ${target}`);
+      continue;
+    }
+    if (!asset.digest?.startsWith('sha256:')) throw new Error(`${asset.name} has no SHA-256`);
     files[target] = { name: asset.name, sha256: asset.digest.slice('sha256:'.length) };
   }
+  if (Object.keys(files).length === 0) throw new Error(`${tool} ${version} has no programs`);
   list[tool] = { version, files };
   writeFileSync(LIST, `${JSON.stringify(list, null, 2)}\n`);
 }
