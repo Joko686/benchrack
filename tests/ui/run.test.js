@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ago, change, duration, size } from '../../ui/js/format.js';
-import { begin, checks, files, pages, waiting } from '../../ui/js/run.js';
+import { begin, checks, files, phases, waiting } from '../../ui/js/run.js';
 import { fit } from '../../ui/js/strip.js';
 
 const step = (fields) => ({ event: 'step', name: '', done: 0, total: null, message: '', ...fields });
@@ -39,7 +39,6 @@ test('checks without verdicts are still counted', () => {
 test('odd numbers do no harm', () => {
   assert.equal(checks(begin(), step({ done: 9, total: 2, verdict: 'pass' })).segments.length, 2);
   assert.ok(checks(begin(), step({ total: 1e15 })).segments.length <= 10_000);
-  assert.ok(pages(begin(), step({ total: 1e15 })).segments.length <= 10_000);
   assert.equal(checks(begin(), step({ done: 1, total: 1, verdict: 'constructor' })).segments[0].kind, 'seen');
 });
 
@@ -49,12 +48,27 @@ test('a silent tool still shows that it runs', () => {
   assert.equal(live.segments.filter((s) => s.kind === 'seen').length, 3);
 });
 
-test('help pages are collected by name', () => {
-  let live = pages(begin(), step({ name: 'ruff', done: 1 }));
-  live = pages(live, step({ name: 'ruff check', done: 2 }));
-  assert.deepEqual(live.segments.slice(0, 3).map((s) => s.name), ['ruff', 'ruff check', '']);
-  assert.equal(live.segments.length, 24);
-  assert.equal(live.text, 'Reading ruff check');
+test('the phases of a comparison share the strip', () => {
+  const line = (event, name, done, total, message = event) => ({ event, name, done, total, message });
+  const full = (live) => live.segments.filter((s) => s.kind === 'seen').length;
+  let live = phases(begin(), line('started', 'compare', 0, 3));
+  live = phases(live, line('started', 'read-old', 0, 1));
+  assert.equal(live.text, '');
+  live = phases(live, line('started', 'read-new', 0, 1));
+  live = phases(live, line('step', 'read-old', 1, 2, 'read the help of ruff check'));
+  assert.equal(live.text, 'Read the help of ruff check');
+  assert.equal(full(live), 4);
+  live = phases(live, line('step', 'read-new', 1, 2, 'read the help of ruff'));
+  assert.equal(full(live), 8);
+  live = phases(live, line('step', 'read-new', 1, 50, 'read the help of ruff'));
+  assert.equal(full(live), 8);
+  for (const name of ['read-old', 'read-new']) live = phases(live, line('finished', name, 50, 50));
+  live = phases(live, line('started', 'probe', 0, null));
+  assert.equal(full(live), 16);
+  live = phases(live, line('finished', 'probe', 0, 0));
+  live = phases(live, line('finished', 'compare', 3, 3));
+  assert.equal(full(live), 24);
+  assert.equal(full(phases(begin(), line('step', 'scan', 5, 0))), 0);
 });
 
 test('a scan is measured by the last one', () => {
