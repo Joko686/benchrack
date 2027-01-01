@@ -63,7 +63,8 @@ test('crashdummy: app mode is offered only if the tool knows it', () => {
   form({ mode: 'app' }, false);
   assert.equal(saved.ready, 'port');
   const values = { command: 'x', folder: '', mode: 'app', ready: 'port', readyText: ' 80 ' };
-  assert.deepEqual(pages.crashdummy.request(values, ['app']), { command: 'x', folder: '', app: true, ready: 'port:80' });
+  assert.deepEqual(pages.crashdummy.request(values, ['app']), { command: 'x', folder: '', app: true, ready: 'port:80', data: '' });
+  assert.equal(pages.crashdummy.request({ ...values, data: 'C:/settings' }, ['app', 'data']).data, 'C:/settings');
   assert.deepEqual(pages.crashdummy.request(values, []), { command: 'x', folder: '' });
   assert.equal(pages.ready({ ready: 'window', readyText: '' }), 'window');
   assert.equal(pages.ready({ ready: 'window', readyText: 'Inbox' }), 'window:Inbox');
@@ -74,6 +75,7 @@ test('crashdummy: a failure folder can be opened', () => {
   const opened = [];
   report.checks.find((c) => c.verdict === 'fail').findings[0].folder = 'C:/kept/kill-torn-1';
   const box = show(pages.crashdummy.result(report, live, { openFolder: (path) => opened.push(path) }));
+  assert.match(box.textContent, /look through it first/);
   const buttons = [...box.querySelectorAll('button')].filter((b) => b.textContent === 'Open failure folder');
   assert.equal(buttons.length, 1);
   buttons[0].click();

@@ -2,7 +2,7 @@
 
 /**
  * @typedef {'crashdummy' | 'argbreak' | 'whatgrew'} Tool
- * @typedef {'progress' | 'bundle' | 'app' | 'probe'} Ability  what this version of a tool knows
+ * @typedef {'progress' | 'bundle' | 'app' | 'data' | 'probe'} Ability  what this version of a tool knows
  * @typedef {{ state: 'ready', path: string, origin: string, version: string, can: Ability[] }
  *   | { state: 'missing' }
  *   | { state: 'misfit', path: string, version: string, oldest: string, too_new: string }

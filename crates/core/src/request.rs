@@ -30,6 +30,9 @@ pub struct Crash {
     /// How such an app shows that it has started, for example `port:8080`.
     #[serde(default)]
     pub ready: String,
+    /// Settings of which such an app gets a copy.
+    #[serde(default)]
+    pub data: PathBuf,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -119,6 +122,12 @@ impl Request {
                     if !ready.is_empty() {
                         args.push(format!("--ready={ready}").into());
                     }
+                    if !crash.data.as_os_str().is_empty() {
+                        if !can.contains(&Ability::Data) {
+                            return Err("This version of crashdummy cannot copy settings.".into());
+                        }
+                        args.extend(["--data".into(), existing(&crash.data)?.into()]);
+                    }
                 }
                 if let Some(own) = own.filter(|_| can.contains(&Ability::Bundle)) {
                     args.extend(["--bundle".into(), own.bundle.clone().into()]);
@@ -207,7 +216,8 @@ fn existing_folder(path: &Path) -> Result<PathBuf, String> {
 mod tests {
     use super::*;
 
-    const ALL: &[Ability] = &[Ability::Progress, Ability::Bundle, Ability::App, Ability::Probe];
+    const ALL: &[Ability] =
+        &[Ability::Progress, Ability::Bundle, Ability::App, Ability::Data, Ability::Probe];
 
     fn read(json: serde_json::Value) -> Request {
         serde_json::from_value(json).unwrap()
@@ -278,6 +288,10 @@ mod tests {
         let call = read(editor.clone()).call(ALL, bundle).unwrap();
         assert_eq!(call.folder.as_deref(), Some(Path::new("empty")));
         assert!(read(editor.clone()).call(ALL, None).is_err());
+        editor["data"] = folder.into();
+        let call = read(editor.clone()).call(ALL, bundle).unwrap();
+        assert!(texts(&call).windows(2).any(|pair| pair == ["--data", folder]));
+        assert!(read(editor.clone()).call(&[Ability::App], bundle).unwrap_err().contains("copy settings"));
         editor["ready"] = "port:".into();
         assert!(read(editor).call(ALL, bundle).unwrap_err().contains("has started"));
 
@@ -304,8 +318,13 @@ mod tests {
         let file = dir.path().join("file");
         std::fs::write(&file, "").unwrap();
         let crash = |command: &str, folder: &Path| {
-            let crash =
-                Crash { command: command.into(), folder: folder.into(), app: false, ready: String::new() };
+            let crash = Crash {
+                command: command.into(),
+                folder: folder.into(),
+                app: false,
+                ready: String::new(),
+                data: PathBuf::new(),
+            };
             Request::Crashdummy(crash).call(ALL, None).unwrap_err()
         };
         assert!(crash("  ", dir.path()).contains("command"));

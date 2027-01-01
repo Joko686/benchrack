@@ -3,8 +3,6 @@
 use std::path::{Path, PathBuf};
 use std::{fs, io};
 
-use serde_json::Value;
-
 use crate::request::Own;
 
 /// How many runs are kept. Each one can hold a copy of the tested folder.
@@ -37,36 +35,9 @@ fn number(path: &Path) -> Option<u64> {
     path.file_name()?.to_str()?.strip_prefix(PREFIX)?.parse().ok()
 }
 
-/// Adds the field `folder` to each finding that has one. crashdummy calls them
-/// `<check>-<number>` and does not mention them in its report.
-pub fn name_folders(report: &mut Value, bundle: &Path) {
-    let Some(checks) = report.get_mut("checks").and_then(Value::as_array_mut) else { return };
-    for check in checks {
-        let Some(id) = check.get("id").and_then(Value::as_str).filter(|id| is_plain(id)).map(str::to_owned)
-        else {
-            continue;
-        };
-        let Some(findings) = check.get_mut("findings").and_then(Value::as_array_mut) else { continue };
-        for (index, finding) in findings.iter_mut().enumerate() {
-            let folder = bundle.join(format!("{id}-{}", index + 1));
-            if let Some(finding) = finding.as_object_mut()
-                && folder.is_dir()
-            {
-                finding.insert("folder".into(), folder.display().to_string().into());
-            }
-        }
-    }
-}
-
-/// An id such as `../..` would lead somewhere else.
-fn is_plain(id: &str) -> bool {
-    !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
 
     #[test]
     fn only_the_last_runs_are_kept() {
@@ -83,23 +54,5 @@ mod tests {
             fs::read_dir(&parent).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
         left.sort();
         assert_eq!(left, ["mine", "run-10", "run-11", "run-12", "run-9"]);
-    }
-
-    #[test]
-    fn findings_get_the_folder_that_is_there() {
-        let dir = tempfile::tempdir().unwrap();
-        fs::create_dir(dir.path().join("read-only-2")).unwrap();
-        fs::create_dir(dir.path().join("x")).unwrap();
-        let mut report = json!({"checks": [
-            {"id": "read-only", "findings": [{"summary": "a"}, {"summary": "b"}]},
-            {"id": "x/../read-only", "findings": [{}, {}]},
-            {"id": "odd", "findings": 3},
-        ]});
-        name_folders(&mut report, dir.path());
-        assert_eq!(report["checks"][0]["findings"][0].get("folder"), None);
-        let folder = dir.path().join("read-only-2").display().to_string();
-        assert_eq!(report["checks"][0]["findings"][1]["folder"], folder);
-        assert_eq!(report["checks"][1]["findings"][1].get("folder"), None);
-        name_folders(&mut json!([1]), dir.path());
     }
 }

@@ -130,14 +130,10 @@ fn execute(
     {
         let _ = events.send(Event::Files { files });
     }
-    let mut outcome = run(&path, &call, cancel, |progress| {
+    Ok(run(&path, &call, cancel, |progress| {
         // Nobody listens any more if the page is gone.
         let _ = events.send(Event::Progress { progress });
-    });
-    if let (Some(own), Outcome::Report { report, .. }) = (&own, &mut outcome) {
-        failures::name_folders(report, &own.bundle);
-    }
-    Ok(outcome)
+    }))
 }
 
 fn own_folders(handle: &AppHandle) -> Option<Own> {
