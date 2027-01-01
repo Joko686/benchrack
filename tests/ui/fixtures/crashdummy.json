@@ -1,0 +1,226 @@
+{
+  "schema": 1,
+  "version": "0.1.0",
+  "command": [
+    "python",
+    "convert.py"
+  ],
+  "platform": "windows-x86_64",
+  "baseline": {
+    "runs": 3,
+    "duration_ms": 1810,
+    "exit_code": 0,
+    "writes": 1,
+    "stdout_stable": true,
+    "problem": null
+  },
+  "rating": {
+    "stars": 3,
+    "score": 0.8076923,
+    "capped": true,
+    "passed": 13,
+    "warned": 0,
+    "failed": 2,
+    "skipped": 1
+  },
+  "checks": [
+    {
+      "id": "kill-torn",
+      "title": "Killed: no torn files",
+      "group": "interruption",
+      "severity": "critical",
+      "verdict": "fail",
+      "summary": "killed 6 times, 3 of them left a torn file",
+      "findings": [
+        {
+          "summary": "killed after 792 ms: readings.json is cut off after 737531 of 1408893 bytes",
+          "details": [
+            "seen in 3 of 6 kills"
+          ],
+          "reproduce": "crashdummy --only kill-torn --kill-at 618,792,1019 -- python convert.py"
+        }
+      ],
+      "runs": 9,
+      "duration_ms": 9365
+    },
+    {
+      "id": "kill-recover",
+      "title": "Killed: next run recovers",
+      "group": "interruption",
+      "severity": "critical",
+      "verdict": "pass",
+      "summary": "killed 8 times, always recovered (6 times after the first change)",
+      "findings": [],
+      "runs": 20,
+      "duration_ms": 17579
+    },
+    {
+      "id": "run-twice",
+      "title": "Run twice in a row",
+      "group": "repetition",
+      "severity": "major",
+      "verdict": "pass",
+      "summary": "second run gives the same result",
+      "findings": [],
+      "runs": 2,
+      "duration_ms": 1567
+    },
+    {
+      "id": "double-start",
+      "title": "Two at the same time",
+      "group": "repetition",
+      "severity": "major",
+      "verdict": "pass",
+      "summary": "both instances succeeded in 6 rounds, the files are right",
+      "findings": [],
+      "runs": 12,
+      "duration_ms": 7785
+    },
+    {
+      "id": "path-spaces",
+      "title": "Spaces in the path",
+      "group": "paths",
+      "severity": "major",
+      "verdict": "pass",
+      "summary": "same result in a path with spaces",
+      "findings": [],
+      "runs": 1,
+      "duration_ms": 1078
+    },
+    {
+      "id": "path-unicode",
+      "title": "Non-ASCII characters in path",
+      "group": "paths",
+      "severity": "major",
+      "verdict": "pass",
+      "summary": "same result in a path with non-ASCII characters",
+      "findings": [],
+      "runs": 1,
+      "duration_ms": 1246
+    },
+    {
+      "id": "path-long",
+      "title": "Very deep directory",
+      "group": "paths",
+      "severity": "minor",
+      "verdict": "pass",
+      "summary": "same result in a path of 227 characters",
+      "findings": [],
+      "runs": 1,
+      "duration_ms": 1205
+    },
+    {
+      "id": "read-only",
+      "title": "Read-only directory",
+      "group": "paths",
+      "severity": "major",
+      "verdict": "fail",
+      "summary": "unhandled error: PermissionError: [Errno 13] Permission denied: 'readings.json'",
+      "findings": [
+        {
+          "summary": "read-only: unhandled error: PermissionError: [Errno 13] Permission denied: 'readings.json'",
+          "details": [
+            "readings.json: missing",
+            "stderr:     with open(\"readings.json\", \"w\", encoding=\"utf-8\") as target:",
+            "stderr:          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
+            "stderr: PermissionError: [Errno 13] Permission denied: 'readings.json'"
+          ],
+          "reproduce": "crashdummy --only read-only -- python convert.py"
+        }
+      ],
+      "runs": 1,
+      "duration_ms": 711
+    },
+    {
+      "id": "locale",
+      "title": "Other locale settings",
+      "group": "environment",
+      "severity": "minor",
+      "verdict": "pass",
+      "summary": "same result with locale C, de_DE.UTF-8, tr_TR.UTF-8 (variables only, which many Windows programs ignore)",
+      "findings": [],
+      "runs": 3,
+      "duration_ms": 2877
+    },
+    {
+      "id": "timezone",
+      "title": "Other time zone",
+      "group": "environment",
+      "severity": "minor",
+      "verdict": "pass",
+      "summary": "same result with TZ=AHD-14 and TZ=BHD12",
+      "findings": [],
+      "runs": 2,
+      "duration_ms": 1724
+    },
+    {
+      "id": "no-home",
+      "title": "No home directory",
+      "group": "environment",
+      "severity": "major",
+      "verdict": "pass",
+      "summary": "works without the home directory variables",
+      "findings": [],
+      "runs": 1,
+      "duration_ms": 988
+    },
+    {
+      "id": "min-env",
+      "title": "Almost empty environment",
+      "group": "environment",
+      "severity": "minor",
+      "verdict": "pass",
+      "summary": "works without most environment variables",
+      "findings": [],
+      "runs": 1,
+      "duration_ms": 986
+    },
+    {
+      "id": "stdout-closed",
+      "title": "Reader of output goes away",
+      "group": "streams",
+      "severity": "major",
+      "verdict": "pass",
+      "summary": "ends cleanly without a reader (exited with code 120 or code 0); too little output to test a later exit",
+      "findings": [],
+      "runs": 2,
+      "duration_ms": 2142
+    },
+    {
+      "id": "stdin-closed",
+      "title": "Standard input is closed",
+      "group": "streams",
+      "severity": "minor",
+      "verdict": "pass",
+      "summary": "same result without standard input",
+      "findings": [],
+      "runs": 1,
+      "duration_ms": 1430
+    },
+    {
+      "id": "no-tty",
+      "title": "No escape codes in pipes",
+      "group": "streams",
+      "severity": "minor",
+      "verdict": "pass",
+      "summary": "works without a terminal, no escape codes in stdout",
+      "findings": [],
+      "runs": 1,
+      "duration_ms": 1372
+    },
+    {
+      "id": "no-color",
+      "title": "NO_COLOR is respected",
+      "group": "streams",
+      "severity": "minor",
+      "verdict": "skip",
+      "summary": "never uses colour, neither in a pipe nor on a terminal",
+      "findings": [],
+      "runs": 2,
+      "duration_ms": 2498
+    }
+  ],
+  "notes": [],
+  "runs": 64,
+  "duration_ms": 62327
+}

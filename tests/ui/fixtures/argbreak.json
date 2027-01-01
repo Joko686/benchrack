@@ -1,0 +1,84 @@
+{
+  "schema": 1,
+  "old": {
+    "name": "gizmo",
+    "commands": 3,
+    "flags": 5,
+    "lines": {
+      "total": 17,
+      "uncertain": 0
+    }
+  },
+  "new": {
+    "name": "gizmo",
+    "commands": 3,
+    "flags": 5,
+    "lines": {
+      "total": 17,
+      "uncertain": 0
+    }
+  },
+  "findings": [
+    {
+      "severity": "breaking",
+      "kind": "flag-renamed",
+      "command": "deploy",
+      "subject": "--confirm",
+      "message": "--confirm was renamed to --yes",
+      "before": "--confirm",
+      "after": "--yes",
+      "replacement": "--yes"
+    },
+    {
+      "severity": "breaking",
+      "kind": "flag-needs-value",
+      "command": "deploy",
+      "subject": "--wait",
+      "message": "--wait now needs a value and takes the next word as such",
+      "after": "seconds"
+    },
+    {
+      "severity": "risky",
+      "kind": "default-changed",
+      "command": "deploy",
+      "subject": "--region",
+      "message": "the default of --region changed from eu to us",
+      "before": "eu",
+      "after": "us"
+    },
+    {
+      "severity": "compatible",
+      "kind": "flag-alias-added",
+      "command": "deploy",
+      "subject": "-y",
+      "message": "-y is a new spelling of --confirm"
+    }
+  ],
+  "semver": {
+    "suggested": "major"
+  },
+  "scan": {
+    "files": 1,
+    "calls": 2,
+    "hits": [
+      {
+        "file": "C:/projects/shop/deploy.sh",
+        "line": 4,
+        "column": 14,
+        "width": 9,
+        "text": "gizmo deploy --confirm --region us \"$1\"",
+        "finding": {
+          "severity": "breaking",
+          "kind": "flag-renamed",
+          "command": "deploy",
+          "subject": "--confirm",
+          "message": "--confirm was renamed to --yes",
+          "before": "--confirm",
+          "after": "--yes",
+          "replacement": "--yes"
+        }
+      }
+    ],
+    "unresolved": []
+  }
+}

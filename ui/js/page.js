@@ -1,0 +1,163 @@
+// The page of one tool: input, start button, strip and result.
+
+import { h } from './dom.js';
+import { more } from './parts.js';
+import * as store from './store.js';
+import { draw, idle } from './strip.js';
+
+/**
+ * @typedef {import('./bridge.js').Status} Status
+ * @typedef {{ values: Record<string, string>, save: (values: Record<string, string>) => void, bridge: import('./bridge.js').Bridge,
+ *   onDrop: (element: HTMLElement, take: (paths: string[]) => void) => void }} Context
+ * @typedef {import('./session.js').Page & { name: string, what: string, start: string, defaults: Record<string, string>,
+ *   fields: (ctx: Context) => import('./dom.js').Child[], request: (values: Record<string, string>) => object }} ToolPage
+ */
+
+/**
+ * What is known from the last visit. It is checked again each time, but the user does not
+ * have to wait for that.
+ * @type {Map<string, Status>}
+ */
+const known = new Map();
+
+/**
+ * @param {ToolPage} page
+ * @param {{ bridge: import('./bridge.js').Bridge, session: import('./session.js').Session,
+ *   onDrop: Context['onDrop'], announce: (text: string) => void }} app
+ */
+export function toolPage(page, { bridge, session, onDrop, announce }) {
+  let values = store.input(page.id, page.defaults);
+  /** @type {Status | null} */
+  let status = known.get(page.id) ?? null;
+  /** @type {unknown} */
+  let shown = null;
+
+  const save = (/** @type {Record<string, string>} */ changed) => {
+    values = { ...values, ...changed };
+    store.saveInput(page.id, values);
+  };
+  const go = h('button', { type: 'submit', class: 'go' }, page.start);
+  const stop = h('button', { type: 'button', class: 'stop', onclick: () => session.cancel(page.id) }, 'Cancel');
+  const text = h('span', { class: 'status' });
+  const strip = h('div', { class: 'strip' });
+  const problem = h('div', { hidden: true });
+  const result = h('div', { class: 'page' });
+  const form = h('form', { class: 'page', novalidate: true, onsubmit: submit },
+    page.fields({ values, save, bridge, onDrop }),
+    h('div', { class: 'run' }, h('div', { class: 'bar' }, go, stop, text), strip));
+
+  /** @param {Event} event */
+  function submit(event) {
+    event.preventDefault();
+    if (go.disabled || session.runs.get(page.id)?.state === 'running') return;
+    // The button that has the focus is about to disappear.
+    const hadFocus = document.activeElement === go;
+    session.start(page, page.request(values));
+    if (hadFocus) stop.focus();
+  }
+
+  function update() {
+    const run = session.runs.get(page.id);
+    const running = run?.state === 'running';
+    const other = session.running !== null && session.running !== page.id ? session.running : null;
+    const stopHadFocus = document.activeElement === stop;
+    go.hidden = running;
+    stop.hidden = !running;
+    stop.disabled = running && run.stopping;
+    go.disabled = status?.state !== 'ready' || other !== null;
+    go.textContent = run?.state === 'done' ? 'Run again' : page.start;
+    if (stopHadFocus && !running) go.focus();
+
+    if (running) {
+      text.textContent = run.stopping ? 'Stopping' : run.live.text || 'Starting';
+      draw(strip, run.live.segments, run.live.text || 'Starting');
+    } else if (run?.state === 'done') {
+      text.textContent = 'Finished';
+      draw(strip, run.strip.length > 0 ? run.strip : idle(24), 'Result of every step');
+    } else {
+      text.textContent = run?.state === 'cancelled' ? 'Cancelled' : run?.state === 'failed' ? 'Failed'
+        : other ? `${other} is running` : status === null ? 'Looking for the program' : status.state === 'ready' ? 'Ready' : '';
+      draw(strip, run ? run.live.segments.map((s) => (s.kind === 'active' ? { ...s, kind: /** @type {const} */ ('idle') } : s)) : idle(24), run ? text.textContent ?? '' : 'Not started');
+    }
+
+    // The result keeps its state, such as an opened list, while nothing new has come.
+    const view = run?.state === 'done' ? run.view : run?.state === 'failed' ? run : null;
+    if (view === shown) return;
+    shown = view;
+    if (run?.state === 'done') {
+      result.replaceChildren(...nodes(run.view), ...notes(run.notes));
+      announce(`${page.name}: finished. ${result.querySelector('.headline')?.textContent ?? ''}`);
+    } else if (run?.state === 'failed') {
+      result.replaceChildren(h('section', { class: 'card' }, h('h2', { class: 'bad' }, `${page.name} could not finish`), h('p', {}, run.reason),
+        run.notes.length > 0 && h('ul', { class: 'lines' }, run.notes.map((note) => h('li', {}, note)))));
+      announce(`${page.name}: ${run.reason}`);
+    } else {
+      result.replaceChildren();
+    }
+  }
+
+  /** @param {Status} found */
+  function setStatus(found) {
+    status = found;
+    known.set(page.id, found);
+    problem.replaceChildren(...nodes([trouble(page, found, look, async () => {
+      const chosen = await bridge.chooseProgram(page.id);
+      if (chosen) setStatus(chosen);
+    }, () => bridge.openReleases(page.id))]));
+    problem.hidden = problem.childElementCount === 0;
+    update();
+  }
+
+  async function look() {
+    try {
+      setStatus(await bridge.status(page.id));
+    } catch (error) {
+      setStatus({ state: 'broken', path: '', reason: String(error) });
+    }
+  }
+
+  if (status) setStatus(status);
+  else update();
+  look();
+  return {
+    update,
+    element: h('div', { class: 'page' },
+      h('div', { class: 'head' }, h('h1', {}, page.name), h('p', { class: 'soft' }, page.what)), problem, form, result),
+  };
+}
+
+/** @param {unknown[]} list @returns {Node[]} */
+function nodes(list) {
+  return /** @type {Node[]} */ (list.flat(3).filter((item) => item instanceof Node));
+}
+
+/** @param {string[]} notes */
+function notes(notes) {
+  return notes.length > 0 ? [more(notes.length === 1 ? 'Show a message of the tool' : `Show ${notes.length} messages of the tool`, notes)] : [];
+}
+
+/**
+ * Says what is wrong with the program of a tool and what to do about it.
+ * @param {ToolPage} page
+ * @param {Status} status
+ * @param {() => void} onLook
+ * @param {() => void} onChoose
+ * @param {() => void} onDownload
+ */
+function trouble(page, status, onLook, onChoose, onDownload) {
+  if (status.state === 'ready') return null;
+  const [title, text] = {
+    missing: () => [`${page.name} was not found`, `It is neither next to benchrack nor in a folder of the PATH. Download it, or choose the program if you already have it.`],
+    misfit: () => {
+      const s = /** @type {Extract<Status, { state: 'misfit' }>} */ (status);
+      return [`${page.name} ${s.version} does not fit`, `benchrack can read the reports of versions from ${s.oldest} up to, but not including, ${s.too_new}. This program is at ${s.path}.`];
+    },
+    broken: () => {
+      const s = /** @type {Extract<Status, { state: 'broken' }>} */ (status);
+      return [`${page.name} does not start`, `${s.reason} ${s.path && `The program is at ${s.path}.`}`];
+    },
+  }[status.state]();
+  const button = (/** @type {string} */ label, /** @type {() => void} */ act) => h('button', { type: 'button', class: 'quiet', onclick: act }, label);
+  return h('section', { class: 'card', role: 'alert' }, h('h2', {}, title), h('p', {}, text),
+    h('div', { class: 'bar' }, button('Open download page', onDownload), button('Choose program', onChoose), button('Look again', onLook)));
+}

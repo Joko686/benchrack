@@ -1,6 +1,8 @@
 //! Everything of benchrack that needs no window: finding the tools, turning a request
 //! into arguments, running a tool and ending it with all of its children.
 
+pub mod console;
+pub mod history;
 pub mod locate;
 pub mod probe;
 pub mod process;

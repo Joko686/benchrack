@@ -1,0 +1,19 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "window",
+  "description": "What the page may ask for. No file system, no shell, no network.",
+  "windows": ["main"],
+  "permissions": [
+    "allow-init",
+    "allow-ready",
+    "allow-status",
+    "allow-start",
+    "allow-cancel",
+    "allow-choose-program",
+    "allow-choose",
+    "allow-open-folder",
+    "allow-open-releases",
+    "allow-set-theme",
+    "allow-watch-drops"
+  ]
+}

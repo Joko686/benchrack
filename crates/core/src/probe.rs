@@ -45,7 +45,7 @@ pub fn probe(tool: Tool, places: &Places) -> Status {
     let Some((path, origin)) = places.find(tool) else {
         return Status::Missing;
     };
-    let version = match ask(&path, "--version").and_then(|text| read_version(tool, &text)) {
+    let version = match ask(&path, &["--version".into()]).and_then(|text| read_version(tool, &text)) {
         Ok(version) => version,
         Err(reason) => return Status::Broken { path, reason },
     };
@@ -54,7 +54,7 @@ pub fn probe(tool: Tool, places: &Places) -> Status {
     }
     // The option is newer than the oldest version that fits. Without it, benchrack shows
     // that the tool is running, but not how far it is.
-    let progress = ask(&path, "--help").is_ok_and(|help| help.contains("--progress"));
+    let progress = ask(&path, &["--help".into()]).is_ok_and(|help| help.contains("--progress"));
     Status::Ready { path, origin, version, progress }
 }
 
@@ -67,9 +67,9 @@ fn read_version(tool: Tool, text: &str) -> Result<Version, String> {
     }
 }
 
-/// The standard output of the program with a single argument.
-fn ask(program: &Path, arg: &str) -> Result<String, String> {
-    let mut command = command(program, &[OsString::from(arg)]);
+/// The standard output of the program with these arguments.
+pub(crate) fn ask(program: &Path, args: &[OsString]) -> Result<String, String> {
+    let mut command = command(program, args);
     command.stderr(std::process::Stdio::null());
     let mut tree = Tree::start(&mut command).map_err(|error| format!("It could not be started: {error}"))?;
     let Some(out) = tree.child().stdout.take() else {

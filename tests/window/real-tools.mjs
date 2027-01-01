@@ -1,0 +1,155 @@
+// Runs the built program with the real tools, by mouse, and compares what the window
+// shows with what the command line says. Windows only.
+//
+//   node tests/window/real-tools.mjs target/debug/benchrack.exe SAMPLES [WORD [not]]
+//
+// SAMPLES holds `readings` (the example of crashdummy), `versions` (old.json, new.json,
+// deploy.sh) and `growth`, which this program fills itself. With WORD, only the tests with
+// this word in their name run, with `not` all others, so that several windows can share the work.
+
+import assert from 'node:assert/strict';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { appendFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { App } from '../../scripts/drive.mjs';
+
+const program = resolve(process.argv[2] ?? 'target/debug/benchrack.exe');
+const samples = resolve(process.argv[3] ?? 'samples');
+const tool = (name) => join(dirname(program), 'tools', `${name}.exe`);
+const data = mkdtempSync(join(tmpdir(), 'benchrack-growth-'));
+const env = { ...process.env, WHATGREW_DATA: data };
+
+/** The report that the command line prints. */
+function report(name, args, cwd = samples) {
+  const { stdout } = spawnSync(tool(name), args, { encoding: 'utf8', env, cwd });
+  return JSON.parse(stdout);
+}
+
+/** The same while the window is busy with its own run. */
+function reportLater(name, args, cwd) {
+  const child = spawn(tool(name), args, { env, cwd, stdio: ['ignore', 'pipe', 'ignore'] });
+  let text = '';
+  child.stdout.setEncoding('utf8').on('data', (part) => { text += part; });
+  return new Promise((done) => child.on('close', () => done(JSON.parse(text))));
+}
+
+const tests = {
+  async 'crashdummy shows the rating of the command line'(app) {
+    await app.click('nav button', 'crashdummy');
+    await app.see('.status', 'Ready');
+    await app.type('#field-command', 'python convert.py');
+    await app.type('#field-folder', join(samples, 'readings'));
+    await app.click('.go');
+    await app.see('.stop', 'Cancel');
+    const asked = reportLater('crashdummy', ['--json', '--', 'python', 'convert.py'], join(samples, 'readings'));
+    await app.see('.status', 'Finished', 240);
+    const expected = await asked;
+    await app.click('nav .brand');
+    await app.see('.row', `python convert.py: ${expected.rating.stars} of 5 stars`);
+    await app.click('nav button', 'crashdummy');
+    assert.equal(await app.text('.headline'), `${expected.rating.stars} of 5`);
+    const shown = await app.run(`[...document.querySelectorAll('.card h2')].map((e) => e.textContent)`);
+    const failed = expected.checks.filter((c) => c.verdict === 'fail' || c.verdict === 'warn').map((c) => c.title);
+    assert.deepEqual(shown, failed);
+    assert.equal(await app.run(`document.querySelectorAll('.run .strip span').length`), expected.checks.length);
+  },
+
+  async 'argbreak shows the lines of the command line'(app) {
+    const [old, next, scripts] = ['old.json', 'new.json', 'deploy.sh'].map((f) => join(samples, 'versions', f));
+    await app.click('nav button', 'argbreak');
+    await app.see('.status', 'Ready');
+    await app.type('#field-old', old);
+    await app.type('#field-new', next);
+    await app.type('#field-scripts', scripts);
+    await app.click('.go');
+    await app.see('.status', 'Finished', 60);
+    const expected = report('argbreak', ['scan', '--json', '--', old, next, scripts]);
+    for (const severity of ['breaking', 'risky', 'compatible']) {
+      const findings = expected.findings.filter((f) => f.severity === severity);
+      await app.click('.segments button', `${severity[0].toUpperCase()}${severity.slice(1)}, ${findings.length}`);
+      const text = await app.run(`document.querySelector('.page .page:last-of-type').textContent`);
+      for (const finding of findings) assert.ok(text.includes(finding.message), finding.message);
+    }
+    await app.click('.segments button', 'Breaking');
+    const hit = expected.scan.hits[0];
+    assert.equal(await app.text('mark'), Array.from(hit.text).slice(hit.column - 1, hit.column - 1 + hit.width).join(''));
+  },
+
+  async 'whatgrew shows the growth of the command line'(app) {
+    const folder = join(samples, 'growth');
+    mkdirSync(folder, { recursive: true });
+    for (const name of readdirSync(folder)) rmSync(join(folder, name), { recursive: true });
+    writeFileSync(join(folder, 'server.log'), Buffer.alloc(3 << 20, 1));
+    writeFileSync(join(folder, 'old.iso'), Buffer.alloc(5 << 20, 1));
+    await app.click('nav button', 'whatgrew');
+    await app.see('.status', 'Ready');
+    await app.type('#field-folder', folder);
+    await app.click('.go');
+    await app.see('.headline', 'First snapshot stored', 60);
+    appendFileSync(join(folder, 'server.log'), Buffer.alloc(9 << 20, 1));
+    rmSync(join(folder, 'old.iso'));
+    await app.click('.go');
+    await app.see('.headline', '4.0 MiB more', 60);
+    const expected = report('whatgrew', ['diff', folder, '--json']);
+    const shown = await app.run(`[...document.querySelectorAll('.growth li .where span:first-child')].map((e) => e.textContent)`);
+    assert.deepEqual(shown, expected.changes.map((c) => c.path.slice(folder.length + 1)));
+    assert.deepEqual(await app.run(`[...document.querySelectorAll('.growth .size')].map((e) => e.textContent)`), ['+9.0 MiB', '-5.0 MiB']);
+  },
+
+  async 'cancelling ends the tool and keeps the window'(app) {
+    await app.click('nav button', 'crashdummy');
+    await app.see('.status', 'Ready');
+    await app.type('#field-command', 'python convert.py');
+    await app.type('#field-folder', join(samples, 'readings'));
+    await app.click('.go');
+    await new Promise((done) => setTimeout(done, 3000));
+    await app.click('.stop');
+    await app.see('.status', 'Cancelled', 15);
+    // Another window may test at the same time, with other samples.
+    const list = execFileSync('powershell', ['-NoProfile', '-Command', `@(Get-CimInstance Win32_Process -Filter "Name='crashdummy.exe'" | Where-Object { $_.CommandLine -and $_.CommandLine.Contains('${join(samples, 'readings')}') }).Count`], { encoding: 'utf8' });
+    assert.equal(list.trim(), '0');
+    await app.see('.go', 'Start crash test');
+  },
+
+  async 'the start page shows the last results'(app) {
+    await app.click('nav .brand');
+    await app.see('.row', '1 of your lines breaks');
+    await app.see('.row', 'more than a moment ago');
+    await app.see('.row', 'In development');
+  },
+
+  async 'everything can be reached with the keyboard'(app) {
+    await app.click('nav .brand');
+    for (let i = 0; i < 2; i += 1) await app.key('Tab');
+    assert.match(await app.run('document.activeElement.textContent'), /argbreak/);
+    await app.key('Enter');
+    await app.see('h1', 'argbreak');
+  },
+};
+
+const app = await App.open(program, { env: { WHATGREW_DATA: data } });
+let failed = 0;
+try {
+  for (const [name, test] of Object.entries(tests).filter(([name]) => name.includes(process.argv[4] ?? '') !== (process.argv[5] === 'not'))) {
+    try {
+      await test(app);
+      console.log(`ok    ${name}`);
+    } catch (error) {
+      failed += 1;
+      console.log(`FAIL  ${name}\n${error.stack}`);
+    }
+  }
+  if (app.problems.length > 0) {
+    failed += 1;
+    console.log(`FAIL  the page reported problems\n${app.problems.join('\n')}`);
+  }
+} finally {
+  const code = await app.close();
+  if (code !== 0) {
+    failed += 1;
+    console.log(`FAIL  the window did not close properly: ${code}`);
+  }
+  rmSync(data, { recursive: true, force: true });
+}
+process.exit(failed === 0 ? 0 : 1);

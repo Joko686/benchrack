@@ -32,6 +32,18 @@ fn fake_tool() -> &'static Path {
     })
 }
 
+#[cfg(windows)]
+fn put(program: &Path, there: &Path) {
+    std::fs::copy(program, there).unwrap();
+}
+
+/// Linux does not start a program that is open for writing. With a copy it could be: another
+/// test that starts a program at that moment hands the open file on to it.
+#[cfg(unix)]
+fn put(program: &Path, there: &Path) {
+    std::fs::hard_link(program, there).unwrap();
+}
+
 struct Fake {
     dir: tempfile::TempDir,
     tool: Tool,
@@ -39,8 +51,9 @@ struct Fake {
 
 impl Fake {
     fn new(tool: Tool, does: &str) -> Fake {
-        let dir = tempfile::tempdir().unwrap();
-        std::fs::copy(fake_tool(), dir.path().join(tool.file_name())).unwrap();
+        // Beside the original, because a link cannot lead to another disk.
+        let dir = tempfile::tempdir_in(fake_tool().parent().unwrap()).unwrap();
+        put(fake_tool(), &dir.path().join(tool.file_name()));
         let fake = Fake { dir, tool };
         std::fs::write(fake.path().with_extension("does"), does).unwrap();
         fake
@@ -101,7 +114,14 @@ fn a_missing_or_unsuitable_tool_is_explained() {
     assert!(matches!(&status, Status::Broken { reason, .. } if reason.contains("whatgrew")), "{status:?}");
 
     let fake = Fake::new(Tool::Whatgrew, "");
+    // Removed before, as writing into a link would change the original.
+    std::fs::remove_file(fake.path()).unwrap();
     std::fs::write(fake.path(), "not a program").unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(fake.path(), std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
     assert!(matches!(fake.probe(), Status::Broken { .. }));
 }
 
@@ -148,8 +168,20 @@ fn a_child_that_was_left_behind_does_not_block_the_result() {
 }
 
 #[test]
+fn a_cancelled_tool_may_clean_up() {
+    #[cfg(windows)]
+    benchrack_core::process::set_helper(fake_tool().to_owned());
+    let fake = Fake::new(Tool::Crashdummy, "hangs\ntidies-up");
+    cancel_when_stuck(&fake);
+    assert!(fake.path().with_extension("tidy").exists());
+}
+
+#[test]
 fn cancelling_ends_the_tool_and_its_children() {
-    let fake = Fake::new(Tool::Crashdummy, "hangs");
+    cancel_when_stuck(&Fake::new(Tool::Crashdummy, "hangs"));
+}
+
+fn cancel_when_stuck(fake: &Fake) {
     let cancel = Cancel::default();
     let call = Call { args: vec![], folder: None };
     let started = Instant::now();
