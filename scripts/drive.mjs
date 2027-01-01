@@ -21,7 +21,9 @@ export class App {
   /** Starts the program with its own empty data folder. */
   static async open(program, { args = [], env = {} } = {}) {
     const app = new App();
-    const port = await freePort();
+    // The web view of an administrator ignores the variable below. There, the port is set in
+    // the registry, see ci.yml.
+    const port = Number(process.env.BENCHRACK_TEST_PORT) || await freePort();
     app.data = mkdtempSync(join(tmpdir(), 'benchrack-'));
     app.process = spawn(program, args, {
       env: { ...process.env, BENCHRACK_DATA: app.data, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}`, ...env },
@@ -39,7 +41,10 @@ export class App {
       } catch {
         // Not up yet.
       }
-      if (i > 300) throw new Error('the window did not open');
+      if (i > 300) {
+        const view = spawnSync('powershell', ['-NoProfile', '-Command', `Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Where-Object { $_.CommandLine -like '*${app.data.split(/[\\/]/).pop()}*' } | ForEach-Object CommandLine`], { encoding: 'utf8' });
+        throw new Error(`The window cannot be reached at port ${port}. ${app.process.exitCode === null ? 'The program runs' : `The program ended with ${app.process.exitCode}`}, its web view:\n${view.stdout || 'none'}`);
+      }
       await sleep(100);
     }
     await app.see('h1, .brand');

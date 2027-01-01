@@ -56,7 +56,11 @@ jobs:
       - name: Use it by mouse with the real tools
         if: runner.os == 'Windows'
         shell: bash
+        env:
+          BENCHRACK_TEST_PORT: 9333
+          MSYS_NO_PATHCONV: 1
         run: |
+          reg add 'HKLM\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments' /v benchrack.exe /d "--remote-debugging-port=$BENCHRACK_TEST_PORT" /f
           node scripts/samples.mjs samples
           node tests/window/real-tools.mjs target/debug/benchrack.exe samples
 
