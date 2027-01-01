@@ -114,6 +114,8 @@ fn a_missing_or_unsuitable_tool_is_explained() {
     assert!(matches!(&status, Status::Broken { reason, .. } if reason.contains("whatgrew")), "{status:?}");
 
     let fake = Fake::new(Tool::Whatgrew, "");
+    // Removed before, as writing into a link would change the original.
+    std::fs::remove_file(fake.path()).unwrap();
     std::fs::write(fake.path(), "not a program").unwrap();
     assert!(matches!(fake.probe(), Status::Broken { .. }));
 }
