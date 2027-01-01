@@ -73,7 +73,7 @@ jobs:
     env:
       NAME: benchrack-${{ needs.check.outputs.version }}-${{ matrix.name }}
       # Link the C runtime into the Windows program, so it needs no redistributable.
-      RUSTFLAGS: ${{ runner.os == 'Windows' && '-C target-feature=+crt-static' || '' }}
+      RUSTFLAGS: ${{ matrix.name == 'windows-x64' && '-C target-feature=+crt-static' || '' }}
     defaults:
       run:
         shell: bash
