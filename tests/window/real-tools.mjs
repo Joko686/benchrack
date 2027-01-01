@@ -9,7 +9,7 @@
 
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { appendFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { App } from '../../scripts/drive.mjs';
@@ -126,6 +126,25 @@ const tests = {
     assert.deepEqual(await app.run(`[...document.querySelectorAll('.growth .size')].map((e) => e.textContent)`), ['+9.0 MiB', '-5.0 MiB']);
   },
 
+  async 'redtape finds an old line of a README and updates it'(app) {
+    const file = join(samples, 'readme', 'README.md');
+    copyFileSync(new URL('samples/readme/README.md', import.meta.url), file);
+    await app.click('nav button', 'redtape');
+    await app.see('.status', 'Ready');
+    await app.type('#field-file', file);
+    await app.click('.go');
+    await app.see('.headline', '1 of 3 commands is out of date', 60);
+    const expected = report('redtape', ['check', '--json', file]);
+    const old = expected.commands.find((c) => c.status === 'outdated');
+    assert.equal(await app.text('.card h2'), `README.md, line ${old.line}: ${old.command}`);
+    assert.deepEqual(await app.run(`[...document.querySelectorAll('.sides code')].map((e) => e.textContent)`),
+      ['readme', 'printed'].map((kind) => old.changes.find((c) => c.kind === kind).text));
+    assert.equal(await app.text('mark'), '1.0.0');
+    await app.click('.page .page .go', 'Update README');
+    await app.see('.headline', 'README is up to date, all 3 commands match', 60);
+    assert.match(readFileSync(file, 'utf8'), /^tally 2\.0\.0\r?$/m);
+  },
+
   async 'cancelling ends the tool and keeps the window'(app) {
     await app.click('nav button', 'crashdummy');
     await app.see('.go:enabled');
@@ -145,7 +164,7 @@ const tests = {
     await app.click('nav .brand');
     await app.see('.row', '1 of your lines breaks');
     await app.see('.row', 'more than a moment ago');
-    await app.see('.row', 'In development');
+    await app.see('.row', 'README.md: README is up to date');
   },
 
   async 'everything can be reached with the keyboard'(app) {

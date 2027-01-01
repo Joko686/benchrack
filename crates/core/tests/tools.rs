@@ -72,7 +72,7 @@ impl Fake {
     }
 
     fn run(&self, args: &[&str]) -> Outcome {
-        let call = Call { args: args.iter().map(Into::into).collect(), folder: None };
+        let call = Call { first: None, args: args.iter().map(Into::into).collect(), folder: None };
         run(&self.path(), &call, &Cancel::default(), |_| {})
     }
 
@@ -133,7 +133,7 @@ fn a_missing_or_unsuitable_tool_is_explained() {
 fn a_run_reports_progress_and_the_result() {
     let fake = Fake::new(Tool::Crashdummy, "");
     let args = ["--dir", r"C:\a b", "--", r#"say "hi" & del *"#, "$HOME", "ü"];
-    let call = Call { args: args.iter().map(Into::into).collect(), folder: None };
+    let call = Call { first: None, args: args.iter().map(Into::into).collect(), folder: None };
     let mut seen = Vec::new();
     let outcome = run(&fake.path(), &call, &Cancel::default(), |p| seen.push((p.event, p.done, p.verdict)));
     let Outcome::Report { report, notes } = outcome else { panic!("{outcome:?}") };
@@ -157,7 +157,7 @@ fn failures_come_with_what_the_tool_said() {
     let (reason, _) = failure(Fake::new(Tool::Argbreak, "other-schema").run(&[]));
     assert!(reason.contains("cannot read yet"), "{reason}");
 
-    let call = Call { args: vec![], folder: None };
+    let call = Call { first: None, args: vec![], folder: None };
     let (reason, _) = failure(run(Path::new("/no/such/tool"), &call, &Cancel::default(), |_| {}));
     assert!(reason.contains("could not be started"), "{reason}");
 }
@@ -169,6 +169,23 @@ fn a_child_that_was_left_behind_does_not_block_the_result() {
     assert!(matches!(fake.run(&[]), Outcome::Report { .. }));
     assert!(started.elapsed() < Duration::from_secs(20));
     assert!(!fake.child_lives());
+}
+
+#[test]
+fn redtape_can_update_before_it_checks() {
+    let fake = Fake::new(Tool::Redtape, "");
+    assert!(matches!(fake.probe(), Status::Ready { can, .. } if can == [Ability::Progress]));
+    let call =
+        Call { first: Some(vec!["update".into(), "a b".into()]), args: vec!["check".into()], folder: None };
+    let outcome = run(&fake.path(), &call, &Cancel::default(), |_| {});
+    assert!(matches!(outcome, Outcome::Report { .. }), "{outcome:?}");
+    let updated = fake.path().with_extension("updated");
+    assert_eq!(std::fs::read_to_string(&updated).unwrap(), "update a b");
+
+    let fake = Fake::new(Tool::Redtape, "refuses");
+    let (reason, notes) = failure(run(&fake.path(), &call, &Cancel::default(), |_| {}));
+    assert_eq!(reason, "The tool ended with exit code 1 without doing its work.");
+    assert_eq!(notes, ["redtape: nothing was written, because a command failed"]);
 }
 
 #[test]
@@ -194,7 +211,7 @@ fn a_program_that_does_not_answer_can_be_left() {
     });
     assert!(started.elapsed() < Duration::from_secs(10));
     // Nothing is started any more after that.
-    let call = Call { args: vec![], folder: None };
+    let call = Call { first: None, args: vec![], folder: None };
     assert_eq!(run(&fake.path(), &call, &cancel, |_| {}), Outcome::Cancelled);
 }
 
@@ -214,7 +231,7 @@ fn cancelling_ends_the_tool_and_its_children() {
 
 fn cancel_when_stuck(fake: &Fake) {
     let cancel = Cancel::default();
-    let call = Call { args: vec![], folder: None };
+    let call = Call { first: None, args: vec![], folder: None };
     let started = Instant::now();
     let outcome = run(&fake.path(), &call, &cancel, |progress| {
         if progress.name == "stuck" {

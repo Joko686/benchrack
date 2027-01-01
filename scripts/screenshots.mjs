@@ -67,6 +67,13 @@ try {
   await app.see('.status', 'Finished', 60);
   await both('argbreak');
 
+  await app.click('nav button', 'redtape');
+  await app.see('.go:enabled');
+  await app.type('#field-file', join(folder, 'readme', 'README.md'));
+  await app.click('.go');
+  await app.see('.status', 'Finished', 60);
+  await both('redtape');
+
   await app.click('nav button', 'crashdummy');
   await app.see('.go:enabled');
   await app.type('#field-command', 'python convert.py');

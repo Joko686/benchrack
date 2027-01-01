@@ -31,5 +31,7 @@ tool repository can do, from the least work to the most:
   it, the window only shows that the tool is running.
 - Options that came later, such as `--bundle`, `--app` and `--probe`, are used if `--help`
   lists them.
+- redtape differs in two points: `--version` prints only the number, and the report has
+  `"format": 1`. It also has a window of its own, `redtape-gui`.
 - An interrupt (Ctrl-Break on Windows, `SIGTERM` elsewhere) ends the tool and lets it clean up. After
   ten seconds it is ended by force, with everything that it started.

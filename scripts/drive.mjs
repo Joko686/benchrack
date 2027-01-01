@@ -144,7 +144,11 @@ export class App {
     // Without /F this only asks the window to close.
     spawnSync('taskkill', ['/PID', String(this.process.pid)], { stdio: 'ignore' });
     const code = await Promise.race([this.exited, sleep(15_000).then(() => 'late')]);
-    if (code === 'late') this.process.kill();
+    if (code === 'late') {
+      const { stdout } = spawnSync('powershell', ['-NoProfile', '-Command', `Get-CimInstance Win32_Process | Where-Object { $_.ParentProcessId -eq ${this.process.pid} -or $_.ProcessId -eq ${this.process.pid} } | ForEach-Object { "$($_.ProcessId) $($_.ThreadCount) threads $($_.CommandLine)" }; (Get-Process -Id ${this.process.pid}).MainWindowTitle`], { encoding: 'utf8' });
+      console.log(`The window is still open after 15 seconds:\n${stdout}`);
+      this.process.kill();
+    }
     // The web view needs a moment to let go of its files.
     for (let i = 0; i < 20; i += 1) {
       try {

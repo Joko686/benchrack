@@ -11,8 +11,8 @@ const live = { segments: [], text: '', files: null, tick: 0 };
 before(async () => {
   const { window } = parseHTML('<!doctype html><html><body></body></html>');
   Object.assign(globalThis, { document: window.document, Node: window.Node, window });
-  const [a, b, c] = await Promise.all(['crashdummy', 'argbreak', 'whatgrew'].map((p) => import(`../../ui/js/pages/${p}.js`)));
-  pages = { ...a, ...b, ...c, ready: a.ready, shortener: b.shortener, lines: b.lines, pieces: b.pieces, below: c.below, reason: c.reason };
+  const [a, b, c, d] = await Promise.all(['crashdummy', 'argbreak', 'whatgrew', 'redtape'].map((p) => import(`../../ui/js/pages/${p}.js`)));
+  pages = { ...a, ...b, ...c, ready: a.ready, shortener: b.shortener, lines: b.lines, pieces: b.pieces, below: c.below, reason: c.reason, title: d.title, sides: d.sides, redtape: d.redtape };
 });
 
 /** The view as one element. */
@@ -179,4 +179,52 @@ test('text of a tool never becomes HTML', () => {
     assert.equal(box.querySelector('img'), null, name);
     assert.ok(box.textContent.includes(evil), name);
   }
+});
+
+test('redtape: both sides of an old line, a failure, and what did not run', () => {
+  const report = load('redtape');
+  const result = pages.redtape.result(report, live, {}, { request: {}, again() {} });
+  const box = show(result);
+  assert.equal(result.summary, 'README.md: 1 of 4 commands is out of date, 1 failed');
+  assert.deepEqual(result.strip.map((s) => s.kind), ['bad', 'good', 'bad', 'good']);
+  assert.deepEqual([...box.querySelectorAll('h2')].map((e) => e.textContent), ['README.md, line 5: python --version', 'README.md, line 9: python -c "import sys; sys.exit(3)"']);
+  assert.equal(box.querySelector('mark').textContent, '3.1.0');
+  assert.equal(box.querySelector('strong').textContent, report.commands[0].output[0].split(' ')[1]);
+  assert.match(box.textContent, /Ended with exit code 3, the README expects exit code 0\./);
+  assert.match(box.textContent, /pic-light\.svg: does not exist/);
+  assert.match(box.textContent, /1 command without the comment, which did not run/);
+  // redtape would refuse to write as long as a command fails.
+  assert.equal(box.querySelector('.go'), null);
+});
+
+test('redtape: the README can be updated once no command fails', () => {
+  const report = load('redtape');
+  report.commands = report.commands.filter((c) => c.status !== 'failed');
+  Object.assign(report, { total: 3, failed: 0 });
+  const asked = [];
+  const box = show(pages.redtape.result(report, live, {}, { request: {}, again: (more) => asked.push(more) }));
+  assert.match(box.textContent, /writes the new output and 2 images, and runs them once more.*is added to it/);
+  box.querySelector('.go').click();
+  assert.deepEqual(asked, [{ update: true }]);
+});
+
+test('redtape: the title for every outcome', () => {
+  const of = (total, outdated, failed, images = [], updated = false) => pages.title({ total, outdated, failed, images }, updated);
+  assert.equal(of(0, 0, 0), 'No marked commands');
+  assert.equal(of(1, 0, 0), 'The command matches');
+  assert.equal(of(5, 2, 0), '2 of 5 commands are out of date');
+  assert.equal(of(5, 0, 1), '1 of 5 commands failed');
+  assert.equal(of(5, 0, 0, [], true), 'README is up to date, all 5 commands match');
+  assert.equal(of(5, 0, 0, [{ status: 'missing' }]), 'All 5 commands match, but 1 image is out of date');
+});
+
+test('redtape: lines are compared word by word where they replace each other', () => {
+  const text = (lines) => lines.map((line) => line.map((p) => (p.marked ? `[${p.text}]` : p.text)).join(''));
+  const line = (kind, value) => ({ kind, text: value, line: null });
+  const { readme, printed } = pages.sides([
+    line('same', 'head'), line('readme', 'took 1 s, ok'), line('printed', 'took 20 s, ok'), line('printed', 'extra'),
+    line('same', 'mid'), line('readme', 'gone'), line('same', 'end'), line('readme', 'a a'), line('printed', 'a a a'),
+  ]);
+  assert.deepEqual(text(readme), ['head', 'took [1] s, ok', 'mid', '[gone]', 'end', 'a a']);
+  assert.deepEqual(text(printed), ['head', 'took [20] s, ok', '[extra]', 'mid', 'end', 'a a[ a]']);
 });

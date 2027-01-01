@@ -1,6 +1,6 @@
 [package]
 name = "benchrack"
-description = "A desktop app for crashdummy, argbreak and whatgrew"
+description = "A desktop app for crashdummy, argbreak, whatgrew and redtape"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

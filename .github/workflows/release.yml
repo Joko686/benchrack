@@ -67,9 +67,10 @@ jobs:
         include:
           - { name: windows-x64, os: windows-latest }
           # The older system, so that the program runs on both.
-          - { name: linux-x64, os: ubuntu-22.04 }
+          # redtape needs a newer one, see the job `newer`.
+          - { name: linux-x64, os: ubuntu-22.04, without: redtape }
           - { name: macos-arm64, os: macos-latest }
-          - { name: macos-x64, os: macos-15-intel }
+          - { name: macos-x64, os: macos-15-intel, without: redtape }
     env:
       NAME: benchrack-${{ needs.check.outputs.version }}-${{ matrix.name }}
       # Link the C runtime into the Windows program, so it needs no redistributable.
@@ -119,9 +120,9 @@ jobs:
           mkdir -p dist
           cp target/release/bundle/deb/*.deb "dist/$NAME.deb"
           cp target/release/bundle/appimage/*.AppImage "dist/$NAME.AppImage"
-          xvfb-run -a node scripts/started.mjs "dist/$NAME.AppImage"
+          xvfb-run -a node scripts/started.mjs "dist/$NAME.AppImage" ${{ matrix.without }}
           sudo apt-get install -y "./dist/$NAME.deb"
-          xvfb-run -a node scripts/started.mjs /usr/bin/benchrack
+          xvfb-run -a node scripts/started.mjs /usr/bin/benchrack ${{ matrix.without }}
 
       - name: Collect, install and start (macOS)
         if: runner.os == 'macOS'
@@ -132,7 +133,7 @@ jobs:
           cp -R "$RUNNER_TEMP/image/benchrack.app" "$RUNNER_TEMP/"
           hdiutil detach "$RUNNER_TEMP/image"
           codesign --verify --deep --strict "$RUNNER_TEMP/benchrack.app"
-          node scripts/started.mjs "$RUNNER_TEMP/benchrack.app/Contents/MacOS/benchrack"
+          node scripts/started.mjs "$RUNNER_TEMP/benchrack.app/Contents/MacOS/benchrack" ${{ matrix.without }}
 
       - uses: actions/upload-artifact@v7
         with:
@@ -140,8 +141,31 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
+  newer:
+    name: start on a newer Linux
+    needs: [check, build]
+    runs-on: ubuntu-24.04
+    env:
+      NAME: benchrack-${{ needs.check.outputs.version }}-linux-x64
+      APPIMAGE_EXTRACT_AND_RUN: 1
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v8
+        with:
+          name: files-linux-x64
+          path: dist
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb "./dist/$NAME.deb"
+          chmod +x "dist/$NAME.AppImage"
+          xvfb-run -a node scripts/started.mjs /usr/bin/benchrack
+          xvfb-run -a node scripts/started.mjs "dist/$NAME.AppImage"
+
   checksums:
-    needs: build
+    needs: [build, newer]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v8

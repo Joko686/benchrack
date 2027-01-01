@@ -7,6 +7,7 @@ Object.assign(globalThis, { document: window.document, Node: window.Node, window
 const { toolPage } = await import('../../ui/js/page.js');
 const { Session } = await import('../../ui/js/session.js');
 const { whatgrew } = await import('../../ui/js/pages/whatgrew.js');
+const { redtape } = await import('../../ui/js/pages/redtape.js');
 
 const settled = () => new Promise((done) => setTimeout(done, 0));
 const ready = (origin, version, path) => ({ state: 'ready', origin, version, path, can: [] });
@@ -37,4 +38,49 @@ test('another program can be chosen, and the included one again', async () => {
   await press('Use another version');
   assert.match(element.querySelector('[role=alert]').textContent, /whatgrew does not start.*could not be stored/);
   assert.equal(used.childElementCount, 0);
+});
+
+test('an update that was cancelled says so, and waits for a tool that is running', async () => {
+  /** @type {(outcome: object) => void} */
+  let end = () => {};
+  const bridge = { status: async () => ready('bundled', '0.1.0', '/app/tools/redtape'), start: () => new Promise((done) => { end = done; }) };
+  const report = { file: 'README.md', total: 1, outdated: 1, failed: 0, unmarked: [], images: [],
+    commands: [{ line: 3, command: 'tally', status: 'outdated', reason: null, changes: [], output: [] }] };
+  /** @type {{ update: () => void, element: HTMLElement } | null} */
+  let page = null;
+  const session = new Session(bridge, () => page?.update());
+  page = toolPage(redtape, { bridge, session, onDrop() {}, announce() {}, windows: false });
+  await settled();
+  const { element } = page;
+  const button = () => [...element.querySelectorAll('button')].find((b) => b.textContent === 'Update README');
+  const finish = async (outcome) => { end(outcome); await settled(); };
+
+  session.start(redtape, { file: 'README.md' });
+  await finish({ result: 'report', report, notes: [] });
+  assert.equal(button().hasAttribute('disabled'), false);
+
+  session.start(whatgrew, {});
+  assert.equal(button().hasAttribute('disabled'), true);
+  assert.match(element.querySelector('.status').textContent, /whatgrew is running/);
+  await finish({ result: 'cancelled' });
+  page.update();
+  assert.equal(button().hasAttribute('disabled'), false);
+
+  button().click();
+  await finish({ result: 'cancelled' });
+  assert.match(element.textContent, /The README may already be updated/);
+  session.start(redtape, { file: 'README.md' });
+  await finish({ result: 'cancelled' });
+  assert.doesNotMatch(element.textContent, /may already be updated/);
+});
+
+test('a system without a program for the tool is named', async () => {
+  const bridge = { status: async () => ({ state: 'missing' }) };
+  const on = async (windows) => {
+    const { element } = toolPage(redtape, { bridge, session: new Session(bridge, () => {}), onDrop() {}, announce() {}, windows });
+    await settled();
+    return element.querySelector('[role=alert]').textContent;
+  };
+  assert.match(await on(false), /Intel processor.*glibc 2\.38/);
+  assert.doesNotMatch(await on(true), /glibc/);
 });

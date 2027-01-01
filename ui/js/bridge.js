@@ -1,7 +1,7 @@
 // Everything that the page can ask the program for. See app/src/commands.rs.
 
 /**
- * @typedef {'crashdummy' | 'argbreak' | 'whatgrew'} Tool
+ * @typedef {'crashdummy' | 'argbreak' | 'whatgrew' | 'redtape'} Tool
  * @typedef {'progress' | 'bundle' | 'app' | 'data' | 'probe'} Ability  what this version of a tool knows
  * @typedef {{ state: 'ready', path: string, origin: 'chosen' | 'bundled' | 'path', version: string, can: Ability[] }
  *   | { state: 'missing' }

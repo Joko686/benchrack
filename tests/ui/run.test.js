@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ago, change, duration, size } from '../../ui/js/format.js';
-import { begin, checks, files, phases, waiting } from '../../ui/js/run.js';
+import { begin, commands, checks, files, phases, waiting } from '../../ui/js/run.js';
 import { fit } from '../../ui/js/strip.js';
 
 const step = (fields) => ({ event: 'step', name: '', done: 0, total: null, message: '', ...fields });
@@ -98,4 +98,15 @@ test('sizes and times', () => {
   assert.equal(ago(from, '2027-01-08T00:00:00Z'), '7 days ago');
   assert.equal(ago('x', from), 'before');
   assert.deepEqual([20, 62_327].map(duration), ['1 s', '1 min 2 s']);
+});
+
+test('redtape says which command runs, as it is written', () => {
+  const step = (done, message) => ({ event: 'step', name: 'check', done, total: 3, message });
+  let live = commands(begin(), { event: 'started', name: 'check', done: 0, total: 3, message: '/home/ada/README.md' });
+  live = commands(live, step(0, 'mytool --version'));
+  live = commands(live, step(1, 'mytool list'));
+  assert.equal(live.text, 'Running 2 of 3: mytool list');
+  assert.deepEqual(live.segments.map((s) => s.kind), ['seen', 'active', 'idle']);
+  live = commands(live, { event: 'finished', name: 'check', done: 3, total: 3, message: '' });
+  assert.equal(live.segments.length, 3);
 });

@@ -88,6 +88,22 @@ export function phases(live, progress) {
 }
 
 /**
+ * redtape: a known number of commands. A step says which one runs now.
+ * @param {Live} live
+ * @param {Progress} progress
+ * @returns {Live}
+ */
+export function commands(live, progress) {
+  const total = Math.min(progress.total ?? 0, MOST_STEPS);
+  if (progress.event !== 'step' || total === 0) return live;
+  const done = Math.min(progress.done, total);
+  const before = live.segments.length === total ? live.segments : idle(total);
+  const segments = before.map((segment, i) => (i < done ? { ...segment, kind: /** @type {const} */ ('seen') }
+    : i === done ? { name: progress.message, kind: /** @type {const} */ ('active') } : segment));
+  return { ...live, segments, text: `Running ${Math.min(done + 1, total)} of ${total}: ${progress.message}` };
+}
+
+/**
  * whatgrew: counts files. The number of last time is a good guess for this time.
  * @param {Live} live
  * @param {Progress} progress
