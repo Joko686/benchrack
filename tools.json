@@ -1,0 +1,77 @@
+{
+  "crashdummy": {
+    "version": "0.1.0",
+    "files": {
+      "x86_64-pc-windows-msvc": {
+        "name": "crashdummy-0.1.0-x86_64-pc-windows-msvc.zip",
+        "sha256": "bce409fdbf9c1b4795f2cae5c1b97e877e2c8b3fd60f3af3b09080597f02a46f"
+      },
+      "x86_64-unknown-linux-musl": {
+        "name": "crashdummy-0.1.0-x86_64-unknown-linux-musl.tar.gz",
+        "sha256": "42bf2d6906b6e328a386f5414aae0d9a8159e159248f967bebe8a6d24d3bf814"
+      },
+      "aarch64-unknown-linux-musl": {
+        "name": "crashdummy-0.1.0-aarch64-unknown-linux-musl.tar.gz",
+        "sha256": "36e563f71c64fd112bcc065fd2ec909fe819f5837a9771897040b00d5bd6e0de"
+      },
+      "x86_64-apple-darwin": {
+        "name": "crashdummy-0.1.0-x86_64-apple-darwin.tar.gz",
+        "sha256": "7b20f9027b35e0369ec98329eefccd1633a1d9bf499c35647ffeeabc16377362"
+      },
+      "aarch64-apple-darwin": {
+        "name": "crashdummy-0.1.0-aarch64-apple-darwin.tar.gz",
+        "sha256": "3f324170a4f420948249297890455f24a4c3ebe667e313a0adafb122c633013f"
+      }
+    }
+  },
+  "argbreak": {
+    "version": "0.1.0",
+    "files": {
+      "x86_64-pc-windows-msvc": {
+        "name": "argbreak-x86_64-pc-windows-msvc.zip",
+        "sha256": "f393b5da3bba385d689ea01d003a3bc860b99ea698726120b2f02a1837e57a41"
+      },
+      "x86_64-unknown-linux-musl": {
+        "name": "argbreak-x86_64-unknown-linux-musl.tar.gz",
+        "sha256": "cbdb006804e3e975d0701e30ef9762d26d2fefacaa3eb344663ba43f7e35b575"
+      },
+      "aarch64-unknown-linux-musl": {
+        "name": "argbreak-aarch64-unknown-linux-musl.tar.gz",
+        "sha256": "f9ec6fb1d391cd8207ca410103bd5fa4c01e5f80bc944ea60ca7b63fe248e8a2"
+      },
+      "x86_64-apple-darwin": {
+        "name": "argbreak-x86_64-apple-darwin.tar.gz",
+        "sha256": "5c9f260fcea418dd2eee0a62b8bd3e6091793f32e0a00a738d6a8fbe81e8e344"
+      },
+      "aarch64-apple-darwin": {
+        "name": "argbreak-aarch64-apple-darwin.tar.gz",
+        "sha256": "c80fc4827dfdf52de23b72521f7e35ccbfe713f838b0a10a84dc215d5e64b2c3"
+      }
+    }
+  },
+  "whatgrew": {
+    "version": "0.1.0",
+    "files": {
+      "x86_64-pc-windows-msvc": {
+        "name": "whatgrew-v0.1.0-x86_64-pc-windows-msvc.zip",
+        "sha256": "024104b829b2bfa9028ccb0187c27ff85f44799efd0295d87751ed8a92835004"
+      },
+      "x86_64-unknown-linux-musl": {
+        "name": "whatgrew-v0.1.0-x86_64-unknown-linux-musl.tar.gz",
+        "sha256": "8dcaf53b1b7c3e2880d03683efb34e7efb933c1e364b4bfe0637672396bfdce7"
+      },
+      "aarch64-unknown-linux-musl": {
+        "name": "whatgrew-v0.1.0-aarch64-unknown-linux-musl.tar.gz",
+        "sha256": "ad8be4e9342fcf94af318ae7bf2c432c5322e51a74a4ae2410f8c84323e830f4"
+      },
+      "x86_64-apple-darwin": {
+        "name": "whatgrew-v0.1.0-x86_64-apple-darwin.tar.gz",
+        "sha256": "3610ed5e264d81dd0dc881210d4b88cdc339d7844b70efc8e79a99cc206bed7f"
+      },
+      "aarch64-apple-darwin": {
+        "name": "whatgrew-v0.1.0-aarch64-apple-darwin.tar.gz",
+        "sha256": "093f8f5f1c4a4ec1b8a569127880706865baf4d67f03b1d01bdd3138988fc756"
+      }
+    }
+  }
+}

@@ -6,6 +6,7 @@
   "scripts": {
     "check": "tsc --noEmit",
     "test": "node --test tests/ui/",
+    "tools": "node scripts/tools.mjs",
     "tauri": "tauri"
   },
   "devDependencies": {
