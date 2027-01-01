@@ -12,7 +12,7 @@ before(async () => {
   const { window } = parseHTML('<!doctype html><html><body></body></html>');
   Object.assign(globalThis, { document: window.document, Node: window.Node, window });
   const [a, b, c] = await Promise.all(['crashdummy', 'argbreak', 'whatgrew'].map((p) => import(`../../ui/js/pages/${p}.js`)));
-  pages = { ...a, ...b, ...c, lines: b.lines, pieces: b.pieces, below: c.below, reason: c.reason };
+  pages = { ...a, ...b, ...c, ready: a.ready, lines: b.lines, pieces: b.pieces, below: c.below, reason: c.reason };
 });
 
 /** The view as one element. */
@@ -42,6 +42,41 @@ test('crashdummy: no rating comes with the reason', () => {
   const result = pages.crashdummy.result(report, live, {});
   assert.match(show(result).textContent, /Not ratedThe command fails with exit code 1\./);
   assert.match(result.summary, /not rated/);
+});
+
+test('crashdummy: app mode is offered only if the tool knows it', () => {
+  const listeners = [];
+  const saved = {};
+  const form = (values, windows) => {
+    const box = document.createElement('div');
+    box.append(...pages.crashdummy.fields({ values, windows, bridge: {}, onDrop() {}, save: (v) => Object.assign(saved, v), watch: (l) => listeners.push(l) }));
+    return box;
+  };
+  const box = form({ mode: 'app' }, true);
+  assert.ok(box.querySelector('.segments').hidden);
+  assert.match(box.textContent, /about 100 times/);
+  listeners.at(-1)(['app']);
+  assert.ok(!box.querySelector('.segments').hidden);
+  assert.match(box.textContent, /real settings stay untouched/);
+  assert.equal(saved.ready, 'window');
+  form({ mode: 'app' }, false);
+  assert.equal(saved.ready, 'port');
+  const values = { command: 'x', folder: '', mode: 'app', ready: 'port', readyText: ' 80 ' };
+  assert.deepEqual(pages.crashdummy.request(values, ['app']), { command: 'x', folder: '', app: true, ready: 'port:80' });
+  assert.deepEqual(pages.crashdummy.request(values, []), { command: 'x', folder: '' });
+  assert.equal(pages.ready({ ready: 'window', readyText: '' }), 'window');
+  assert.equal(pages.ready({ ready: 'window', readyText: 'Inbox' }), 'window:Inbox');
+});
+
+test('crashdummy: a failure folder can be opened', () => {
+  const report = load('crashdummy');
+  const opened = [];
+  report.checks.find((c) => c.verdict === 'fail').findings[0].folder = 'C:/kept/kill-torn-1';
+  const box = show(pages.crashdummy.result(report, live, { openFolder: (path) => opened.push(path) }));
+  const buttons = [...box.querySelectorAll('button')].filter((b) => b.textContent === 'Open failure folder');
+  assert.equal(buttons.length, 1);
+  buttons[0].click();
+  assert.deepEqual(opened, ['C:/kept/kill-torn-1']);
 });
 
 test('argbreak: the affected line, the marked word and the explanation', () => {

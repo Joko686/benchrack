@@ -20,6 +20,15 @@ test('checks fill the strip one by one', () => {
   assert.equal(kinds(live), 'bad good idle');
 });
 
+test('the normal runs before and after the checks are no check', () => {
+  let live = checks(begin(), step({ name: 'baseline', total: 2, message: 'normal runs' }));
+  assert.equal(live.text, 'Normal runs');
+  assert.equal(kinds(live), 'idle idle');
+  live = checks(live, step({ name: 'control', done: 2, total: 2, message: 'one more normal run' }));
+  assert.equal(live.text, 'One more normal run');
+  assert.equal(kinds(live), 'seen seen');
+});
+
 test('checks without verdicts are still counted', () => {
   const live = checks(begin(), step({ done: 2, total: 4, message: 'Third' }));
   assert.equal(kinds(live), 'seen seen active idle');

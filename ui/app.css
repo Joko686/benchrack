@@ -91,7 +91,7 @@ h1 { font-size: 30px; line-height: 1.15; font-weight: 650; font-stretch: 85%; }
 .strip.many { gap: 1px; }
 .strip.tiny { gap: 2px; height: 18px; border: 0; }
 .strip.tiny.many { gap: 0; }
-.strip span { flex: 1 1 0; min-width: 0; height: 18%; background: var(--idle); transition: height .18s ease-out, background .18s; }
+.strip span { flex: 1 1 0; min-width: 0; max-width: 72px; height: 18%; background: var(--idle); transition: height .18s ease-out, background .18s; }
 .strip .seen { height: 40%; background: var(--edge); }
 .strip .active { height: 40%; background: var(--go); }
 .strip .good { height: 55%; background: var(--good); }
