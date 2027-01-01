@@ -129,10 +129,10 @@ export const crashdummy = {
     const detail = input(detailField);
     const readiness = h('div', { class: 'fields' },
       h('div', { class: 'field' }, h('label', { for: 'field-ready' }, 'The app has started when'), select), detailField);
-    const settings = textField({
+    const settings = h('div', { class: 'fields' }, textField({
       label: 'Settings to copy (optional)', name: 'data', value: values.data ?? '', placeholder: 'None, the app starts as if it were new',
       onInput: (v) => save({ data: v }), onBrowse: () => bridge.choose('folder'), browseLabel: 'Browse for the folder with the settings of the app',
-    });
+    }));
     const note = h('p', { class: 'soft small' });
 
     const modes = h('div', { class: 'bar' }, mode);
