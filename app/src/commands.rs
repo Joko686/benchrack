@@ -11,7 +11,7 @@ use benchrack_core::progress::Progress;
 use benchrack_core::request::{Own, Request};
 use benchrack_core::run::{Cancel, Outcome, run};
 use benchrack_core::tool::Tool;
-use benchrack_core::{failures, history};
+use benchrack_core::{failures, history, surroundings};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::ipc::Channel;
@@ -80,7 +80,8 @@ pub fn status(handle: AppHandle, tool: Tool) -> Status {
     ask(&handle, tool, || places(&handle, tool))
 }
 
-/// Like `probe`, but closing the window ends it. 
+/// Like `probe`, but closing the window ends it. The places are looked up inside, because
+/// that can start a program as well, see `surroundings`.
 fn ask(handle: &AppHandle, tool: Tool, places: impl FnOnce() -> Places) -> Status {
     let app = handle.state::<App>();
     app.asking.fetch_add(1, Ordering::SeqCst);
@@ -94,7 +95,7 @@ pub fn places(handle: &AppHandle, tool: Tool) -> Places {
     let resources = handle.path().resource_dir().ok();
     let bundled = beside.into_iter().chain(resources).map(|folder| folder.join("tools")).collect();
     let chosen = lock(&handle.state::<App>().chosen).get(tool).map(Path::to_owned);
-    Places { chosen, bundled, path: Vec::new() }.with_path(std::env::var_os("PATH").as_deref())
+    Places { chosen, bundled, path: Vec::new() }.with_path(surroundings::path().as_deref())
 }
 
 #[derive(Clone, Serialize)]

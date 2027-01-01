@@ -10,5 +10,6 @@ pub mod process;
 pub mod progress;
 pub mod request;
 pub mod run;
+pub mod surroundings;
 pub mod tool;
 pub mod words;

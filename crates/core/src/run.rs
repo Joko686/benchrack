@@ -15,6 +15,7 @@ use serde_json::Value;
 use crate::process::Tree;
 use crate::progress::{self, Line, Progress};
 use crate::request::Call;
+use crate::surroundings;
 
 /// The `schema` number of the reports that benchrack can read.
 const SCHEMA: u64 = 1;
@@ -169,6 +170,13 @@ fn failed(reason: String, notes: Vec<String>) -> Outcome {
 
 /// Arguments go to the program as they are, no shell is involved.
 pub(crate) fn command(program: &Path, args: &[OsString]) -> Command {
+    let mut command = plain_command(program, args);
+    surroundings::apply(&mut command);
+    command
+}
+
+/// With our own environment.
+pub(crate) fn plain_command(program: &Path, args: &[OsString]) -> Command {
     let mut command = Command::new(program);
     command.args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     command
