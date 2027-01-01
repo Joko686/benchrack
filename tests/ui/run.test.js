@@ -13,7 +13,9 @@ test('checks fill the strip one by one', () => {
   live = checks(live, step({ name: 'a', total: 3, message: 'First' }));
   assert.equal(live.text, 'Checking 1 of 3: First');
   assert.equal(kinds(live), 'active idle idle');
-  live = checks(live, step({ name: 'a', done: 1, total: 3, message: 'First', verdict: 'fail' }));
+  live = checks(live, step({ name: 'a', done: 1, total: 3, message: 'two files are cut off', verdict: 'fail' }));
+  assert.equal(live.text, 'Checked 1 of 3: First');
+  assert.equal(live.segments[0].name, 'First: two files are cut off');
   assert.equal(kinds(live), 'bad idle idle');
   live = checks(live, step({ name: 'b', done: 1, total: 3, message: 'Second' }));
   live = checks(live, step({ name: 'b', done: 2, total: 3, message: 'Second', verdict: 'pass' }));
@@ -56,6 +58,7 @@ test('help pages are collected by name', () => {
 });
 
 test('a scan is measured by the last one', () => {
+  assert.equal(files(begin(), { event: 'started', name: 'scan', done: 0, total: null, message: 'scanning C:/work' }).text, 'Scanning C:/work');
   const live = files(begin(1000), step({ done: 500, message: '500 files' }));
   assert.equal(live.segments.filter((s) => s.kind === 'seen').length, 12);
   const more = files(live, step({ done: 5000 }));
