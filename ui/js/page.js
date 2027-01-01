@@ -21,6 +21,9 @@ import { draw, idle } from './strip.js';
  */
 const known = new Map();
 
+/** As long as the slowest double click that Windows allows. */
+const DOUBLE_CLICK = 900;
+
 /**
  * @param {ToolPage} page
  * @param {{ bridge: import('./bridge.js').Bridge, session: import('./session.js').Session,
@@ -32,6 +35,7 @@ export function toolPage(page, { bridge, session, onDrop, announce, windows }) {
   let status = known.get(page.id) ?? null;
   /** @type {unknown} */
   let shown = null;
+  let started = 0;
   /** @type {((can: import('./bridge.js').Ability[]) => void)[]} */
   const listeners = [];
   const can = () => (status?.state === 'ready' ? status.can : []);
@@ -41,7 +45,10 @@ export function toolPage(page, { bridge, session, onDrop, announce, windows }) {
     store.saveInput(page.id, values);
   };
   const go = h('button', { type: 'submit', class: 'go' }, page.start);
-  const stop = h('button', { type: 'button', class: 'stop', onclick: () => session.cancel(page.id) }, 'Cancel');
+  const stop = h('button', { type: 'button', class: 'stop', onclick: () => {
+    // It takes the place of the start button, where a double click would end what it began.
+    if (Date.now() - started > DOUBLE_CLICK) session.cancel(page.id);
+  } }, 'Cancel');
   const text = h('span', { class: 'status' });
   const strip = h('div', { class: 'strip' });
   const problem = h('div', { hidden: true });
@@ -57,6 +64,7 @@ export function toolPage(page, { bridge, session, onDrop, announce, windows }) {
     if (go.disabled || session.runs.get(page.id)?.state === 'running') return;
     // The button that has the focus is about to disappear.
     const hadFocus = document.activeElement === go;
+    started = Date.now();
     session.start(page, page.request(values, can()));
     if (hadFocus) stop.focus();
   }
