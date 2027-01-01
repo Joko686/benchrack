@@ -78,7 +78,7 @@ export class Session {
   finish(page, outcome, live, request) {
     const again = (/** @type {object} */ more) => { this.start(page, { ...request, ...more }); };
     // What may have happened although there is no result.
-    const hint = page.unfinished?.(request) ?? '';
+    const hint = outcome.result === 'failed' && outcome.unchanged ? '' : page.unfinished?.(request) ?? '';
     if (outcome.result === 'cancelled') return { state: 'cancelled', live, hint };
     if (outcome.result === 'failed') return { state: 'failed', live, reason: outcome.reason, notes: outcome.notes, hint };
     try {

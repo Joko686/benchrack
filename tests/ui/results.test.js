@@ -12,7 +12,7 @@ before(async () => {
   const { window } = parseHTML('<!doctype html><html><body></body></html>');
   Object.assign(globalThis, { document: window.document, Node: window.Node, window });
   const [a, b, c, d] = await Promise.all(['crashdummy', 'argbreak', 'whatgrew', 'redtape'].map((p) => import(`../../ui/js/pages/${p}.js`)));
-  pages = { ...a, ...b, ...c, ready: a.ready, shortener: b.shortener, lines: b.lines, pieces: b.pieces, below: c.below, reason: c.reason, title: d.title, sides: d.sides, redtape: d.redtape };
+  pages = { ...a, ...b, ...c, ready: a.ready, shortener: b.shortener, lines: b.lines, pieces: b.pieces, below: c.below, reason: c.reason, title: d.title, sides: d.sides, unclear: d.unclear, redtape: d.redtape };
 });
 
 /** The view as one element. */
@@ -206,6 +206,21 @@ test('redtape: the README can be updated once no command fails', () => {
   assert.match(box.textContent, /writes the new output and 2 images, and runs them once more.*is added to it/);
   box.querySelector('.go').click();
   assert.deepEqual(asked, [{ update: true }]);
+});
+
+test('redtape: no update while it is not clear what a ... stands for', () => {
+  const report = load('redtape');
+  report.commands = report.commands.filter((c) => c.status !== 'failed');
+  Object.assign(report, { total: 3, failed: 0 });
+  const [old] = report.commands;
+  const page = () => show(pages.redtape.result(report, live, {}, { request: {}, again() {} }));
+  // What a ... stands for is the same on both sides, and no reason to refuse.
+  old.changes.push({ kind: 'same', line: null, text: '...' }, { kind: 'printed', line: null, text: '...' });
+  assert.match(page().querySelector('.card').textContent, /leaves out with \.\.\. or ignores is shown as printed/);
+  assert.notEqual(page().querySelector('.go'), null);
+  old.changes.push({ kind: 'readme', line: 8, text: '...' });
+  assert.equal(page().querySelector('.go'), null);
+  assert.match(page().textContent, /the \.\.\. in line 8 stands for now\. Change that part of the README by hand/);
 });
 
 test('redtape: the title for every outcome', () => {

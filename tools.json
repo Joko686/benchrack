@@ -75,23 +75,23 @@
     }
   },
   "redtape": {
-    "version": "0.1.0",
+    "version": "0.1.2",
     "files": {
       "x86_64-pc-windows-msvc": {
-        "name": "redtape-0.1.0-windows-x86_64.zip",
-        "sha256": "1928fae98a8ddd80c0da0898fb55d5728843e36b1747923ddebfa8560b13af18"
+        "name": "redtape-0.1.2-windows-x86_64.zip",
+        "sha256": "5b6a9f555687becd043b41b2a68a92bbc94824cea44594eb30e68b293b4511e5"
       },
       "x86_64-unknown-linux-musl": {
-        "name": "redtape-0.1.0-linux-x86_64.tar.gz",
-        "sha256": "805a8ebcffc0023044dfd48d79f60e8720be98a1c125eb29f93b5b38825a3329"
+        "name": "redtape-0.1.2-linux-x86_64.tar.gz",
+        "sha256": "c532697baf3e5a6dd73b472c8e7f1ca40bdd87f2c5846f1ae21148af880c7f03"
       },
       "aarch64-unknown-linux-musl": {
-        "name": "redtape-0.1.0-linux-arm64.tar.gz",
-        "sha256": "98b8664e228a2e7dfde93b12031b2ddb40706c8154b4adc209a773160cf55d56"
+        "name": "redtape-0.1.2-linux-arm64.tar.gz",
+        "sha256": "c95237eaca9012a025ceb625ef05d4cc9939f9c7febbb2bf25bf4f251d4d94e5"
       },
       "aarch64-apple-darwin": {
-        "name": "redtape-0.1.0-macos-arm64.tar.gz",
-        "sha256": "8f0616dca9398701f26bcb6449348882c3b74a976e15f8546a39c13868f155a3"
+        "name": "redtape-0.1.2-macos-arm64.tar.gz",
+        "sha256": "afaad0a45b06a6a931cb2188977ef7592ce94dc0c95df25b87802eb04119bab3"
       }
     }
   }

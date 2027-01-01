@@ -57,6 +57,8 @@ pub enum Outcome {
         reason: String,
         /// What the tool itself said.
         notes: Vec<String>,
+        /// The tool refused an update, so the README is as it was.
+        unchanged: bool,
     },
 }
 
@@ -84,6 +86,14 @@ pub fn run(program: &Path, call: &Call, cancel: &Cancel, mut on_progress: impl F
     if let Some(first) = &call.first {
         match finish(program, first, call.folder.as_deref(), cancel, &mut on_progress) {
             Ok(ended) if ended.status.is_some_and(|status| status.success()) => {}
+            // redtape writes the README last, so an error of its own means that it did not.
+            Ok(Ended { notes, status, .. }) if matches!(status.and_then(|s| s.code()), Some(1 | 2)) => {
+                return Outcome::Failed {
+                    reason: "The README was not updated.".into(),
+                    notes,
+                    unchanged: true,
+                };
+            }
             Ok(ended) => return ended.without("doing its work"),
             Err(outcome) => return outcome,
         }
@@ -210,7 +220,7 @@ fn wait(tree: &mut Tree, cancel: &Cancel) -> Option<ExitStatus> {
 }
 
 fn failed(reason: String, notes: Vec<String>) -> Outcome {
-    Outcome::Failed { reason, notes }
+    Outcome::Failed { reason, notes, unchanged: false }
 }
 
 /// Arguments go to the program as they are, no shell is involved.

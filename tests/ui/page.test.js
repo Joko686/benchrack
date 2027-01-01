@@ -72,6 +72,11 @@ test('an update that was cancelled says so, and waits for a tool that is running
   session.start(redtape, { file: 'README.md' });
   await finish({ result: 'cancelled' });
   assert.doesNotMatch(element.textContent, /may already be updated/);
+
+  session.start(redtape, { file: 'README.md', update: true });
+  await finish({ result: 'failed', reason: 'The README was not updated.', notes: ["README.md:5: it is not clear"], unchanged: true });
+  assert.match(element.textContent, /The README was not updated\.README\.md:5: it is not clear/);
+  assert.doesNotMatch(element.textContent, /may already be updated/);
 });
 
 test('a system without a program for the tool is named', async () => {
@@ -83,4 +88,26 @@ test('a system without a program for the tool is named', async () => {
   };
   assert.match(await on(false), /Intel processor.*glibc 2\.38/);
   assert.doesNotMatch(await on(true), /glibc/);
+});
+
+test('a double click on the start button does not cancel', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
+  let cancelled = 0;
+  let end = () => {};
+  const bridge = { status: async () => ready('bundled', '0.2.0', '/app/tools/whatgrew'), start: () => new Promise((done) => { end = done; }), cancel: async () => { cancelled += 1; } };
+  let page = null;
+  const session = new Session(bridge, () => page?.update());
+  page = toolPage(whatgrew, { bridge, session, onDrop() {}, announce() {}, windows: true });
+  await settled();
+  const { element } = page;
+  element.querySelector('form').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+  assert.equal(session.running, 'whatgrew');
+  t.mock.timers.tick(500);
+  element.querySelector('.stop').click();
+  assert.equal(cancelled, 0);
+  t.mock.timers.tick(500);
+  element.querySelector('.stop').click();
+  assert.equal(cancelled, 1);
+  end({ result: 'cancelled' });
+  await settled();
 });

@@ -110,16 +110,30 @@ function card(report, command) {
   const { readme, printed } = sides(command.changes);
   return h('section', { class: 'card' }, heading,
     h('div', { class: 'sides' }, side('The README says', readme, 'mark'), side('The command prints', printed, 'strong')),
-    // The report has these lines only as they were printed.
+    // The report has these lines only as they were printed, also those behind a `...`.
     command.changes.some((change) => change.kind === 'same')
-      && h('p', { class: 'soft small' }, 'Unmarked lines match. Parts of them that the comment tells redtape to ignore are shown as printed.'));
+      && h('p', { class: 'soft small' }, 'Unmarked lines match. What the README leaves out with ... or ignores is shown as printed.'));
 }
 
+/**
+ * The lines with a `...` that an update could not keep: too much changed around them.
+ * Versions before 0.1.2 would replace them with the full output.
+ * @param {Command[]} commands
+ * @returns {(number | null)[]}
+ */
+export const unclear = (commands) => commands.flatMap(({ changes }) =>
+  changes.filter((change) => change.kind === 'readme' && change.text.trimEnd() === '...').map((change) => change.line));
+
 /** @param {Report} report @param {import('../session.js').Turn} turn */
-function update({ failed, outdated, images }, { again }) {
+function update({ failed, outdated, images, commands }, { again }) {
   const old = images.filter((image) => image.status !== 'current').length;
   if (outdated + old === 0) return null;
   if (failed > 0) return h('p', { class: 'soft' }, 'The README can be updated when no command fails any more.');
+  const dots = unclear(commands);
+  if (dots.length > 0) {
+    return h('p', { class: 'soft' }, `It is not clear which lines the ... in line ${dots.join(', ')} ${dots.length === 1 ? 'stands' : 'stand'} for now. `
+      + 'Change that part of the README by hand, then check it again.');
+  }
   const what = [outdated > 0 && 'the new output', old > 0 && plural(old, 'image')].filter(Boolean).join(' and ');
   const added = old > 0 ? ' An image that the README does not show yet is added to it.' : '';
   return h('div', { class: 'bar' },

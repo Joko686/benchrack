@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.1] - 2027-01-01
+
+- Comes with redtape 0.1.2. "Update README" keeps the lines with `...`. Before, it replaced them
+  with the full output as soon as another line of the same command was out of date.
+- When it is not clear any more what a `...` stands for, the page names the line instead of
+  offering the update.
+- A double click on the start button no longer cancels the run that it started.
+
 ## [0.1.0] - 2027-01-01
 
 - One window for crashdummy, argbreak, whatgrew and redtape: choose a tool, start it, read the result.

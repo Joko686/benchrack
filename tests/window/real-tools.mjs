@@ -126,11 +126,36 @@ const tests = {
     assert.deepEqual(await app.run(`[...document.querySelectorAll('.growth .size')].map((e) => e.textContent)`), ['+9.0 MiB', '-5.0 MiB']);
   },
 
+  async 'redtape keeps a ... of the README, and explains when it cannot'(app) {
+    const file = join(samples, 'readme', 'DOTS.md');
+    const write = (...lines) => writeFileSync(file, ['<!-- redtape files=example -->', '```console', '$ python tally.py --list numbers.txt', ...lines, '```', ''].join('\n'));
+    write('tally 1.0.0', '7', '...', '13', '4 numbers, sum 42');
+    await app.click('nav button', 'redtape');
+    await app.see('.go:enabled');
+    await app.type('#field-file', file);
+    await app.click('.go');
+    await app.see('.headline', '1 of 1 command is out of date', 60);
+    assert.deepEqual(await app.run(`[...document.querySelectorAll('.sides code')].map((e) => e.textContent)`),
+      ['1.0.0', '2.0.0'].map((version) => `tally ${version}\n7\n10\n12\n13\n4 numbers, sum 42`));
+    await app.click('.page .page .go', 'Update README');
+    await app.see('.headline', 'README is up to date, the command matches', 60);
+    const updated = readFileSync(file, 'utf8');
+    assert.match(updated, /\ntally 2\.0\.0\n7\n\.\.\.\n13\n4 numbers, sum 42\n/);
+
+    // The last number could be new, or belong to the dots.
+    write('tally 2.0.0', '7', '...', '4 numbers, sum 41');
+    const before = readFileSync(file, 'utf8');
+    await app.click('.go', 'Run again');
+    await app.see('.page .page', 'It is not clear which lines the ... in line 6 stands for now', 60);
+    assert.equal(await app.run(`[...document.querySelectorAll('button')].some((e) => e.textContent === 'Update README')`), false);
+    assert.equal(readFileSync(file, 'utf8'), before);
+  },
+
   async 'redtape finds an old line of a README and updates it'(app) {
     const file = join(samples, 'readme', 'README.md');
     copyFileSync(new URL('samples/readme/README.md', import.meta.url), file);
     await app.click('nav button', 'redtape');
-    await app.see('.status', 'Ready');
+    await app.see('.go:enabled');
     await app.type('#field-file', file);
     await app.click('.go');
     await app.see('.headline', '1 of 3 commands is out of date', 60);
