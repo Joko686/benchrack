@@ -7,7 +7,7 @@ use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use serde_json::Value;
@@ -15,6 +15,7 @@ use serde_json::Value;
 use crate::process::Tree;
 use crate::progress::{self, Line, Progress};
 use crate::request::Call;
+use crate::surroundings;
 
 /// The `schema` number of the reports that benchrack can read.
 const SCHEMA: u64 = 1;
@@ -25,6 +26,8 @@ const MAX_LINE: u64 = 64 * 1024;
 const MAX_TEXTS: usize = 50;
 /// How long a tool may clean up after it was asked to stop.
 const PATIENCE: Duration = Duration::from_secs(10);
+/// How often the processes that a tool has started are written down.
+const LOOK: Duration = Duration::from_secs(2);
 
 /// Set by the window to end a run.
 #[derive(Debug, Clone, Default)]
@@ -69,6 +72,9 @@ pub fn run(program: &Path, call: &Call, cancel: &Cancel, mut on_progress: impl F
         Some(folder) => command.current_dir(folder),
         None => &mut command,
     };
+    if cancel.requested() {
+        return Outcome::Cancelled;
+    }
     let mut tree = match Tree::start(&mut command) {
         Ok(tree) => tree,
         Err(error) => return failed(format!("{} could not be started: {error}", program.display()), vec![]),
@@ -91,6 +97,7 @@ pub fn run(program: &Path, call: &Call, cancel: &Cancel, mut on_progress: impl F
     let mut text = Vec::new();
     let mut notes: Vec<String> = Vec::new();
     let mut status = None;
+    let mut looked = Instant::now();
     loop {
         match heard.recv_timeout(Duration::from_millis(40)) {
             Ok(Heard::Line(Line::Progress(progress))) => on_progress(progress),
@@ -100,6 +107,10 @@ pub fn run(program: &Path, call: &Call, cancel: &Cancel, mut on_progress: impl F
             Err(RecvTimeoutError::Timeout) => {}
             // Both pipes are closed.
             Err(RecvTimeoutError::Disconnected) => break,
+        }
+        if looked.elapsed() > LOOK {
+            tree.look();
+            looked = Instant::now();
         }
         if cancel.requested() {
             tree.stop(PATIENCE);
@@ -159,6 +170,13 @@ fn failed(reason: String, notes: Vec<String>) -> Outcome {
 
 /// Arguments go to the program as they are, no shell is involved.
 pub(crate) fn command(program: &Path, args: &[OsString]) -> Command {
+    let mut command = plain_command(program, args);
+    surroundings::apply(&mut command);
+    command
+}
+
+/// With our own environment.
+pub(crate) fn plain_command(program: &Path, args: &[OsString]) -> Command {
     let mut command = Command::new(program);
     command.args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     command

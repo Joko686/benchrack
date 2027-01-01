@@ -6,12 +6,13 @@ use std::path::Path;
 use serde_json::Value;
 
 use crate::probe::ask;
+use crate::run::Cancel;
 
 /// The number of files in the newest snapshot of this folder. It tells roughly how far
 /// the next scan is.
-pub fn files(program: &Path, folder: &Path) -> Option<u64> {
+pub fn files(program: &Path, folder: &Path, cancel: &Cancel) -> Option<u64> {
     let args: [OsString; 3] = ["list".into(), "--json".into(), folder.into()];
-    newest(&ask(program, &args).ok()?)
+    newest(&ask(program, &args, cancel).ok()?)
 }
 
 fn newest(list: &str) -> Option<u64> {

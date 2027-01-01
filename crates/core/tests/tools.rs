@@ -64,7 +64,11 @@ impl Fake {
     }
 
     fn probe(&self) -> Status {
-        probe(self.tool, &Places { bundled: vec![self.dir.path().to_owned()], ..Places::default() })
+        probe(
+            self.tool,
+            &Places { bundled: vec![self.dir.path().to_owned()], ..Places::default() },
+            &Cancel::default(),
+        )
     }
 
     fn run(&self, args: &[&str]) -> Outcome {
@@ -105,7 +109,7 @@ fn a_fitting_tool_is_ready() {
 
 #[test]
 fn a_missing_or_unsuitable_tool_is_explained() {
-    assert_eq!(probe(Tool::Whatgrew, &Places::default()), Status::Missing);
+    assert_eq!(probe(Tool::Whatgrew, &Places::default(), &Cancel::default()), Status::Missing);
     for does in ["ancient", "future"] {
         let status = Fake::new(Tool::Whatgrew, does).probe();
         assert!(matches!(status, Status::Misfit { .. }), "{does}: {status:?}");
@@ -165,6 +169,33 @@ fn a_child_that_was_left_behind_does_not_block_the_result() {
     assert!(matches!(fake.run(&[]), Outcome::Report { .. }));
     assert!(started.elapsed() < Duration::from_secs(20));
     assert!(!fake.child_lives());
+}
+
+#[test]
+fn a_tool_that_dies_leaves_no_child() {
+    let fake = Fake::new(Tool::Crashdummy, "dies");
+    let (reason, _) = failure(fake.run(&[]));
+    assert!(reason.contains("92"), "{reason}");
+    assert!(!fake.child_lives());
+}
+
+#[test]
+fn a_program_that_does_not_answer_can_be_left() {
+    let fake = Fake::new(Tool::Whatgrew, "mute");
+    let places = Places { bundled: vec![fake.dir.path().to_owned()], ..Places::default() };
+    let cancel = Cancel::default();
+    let started = Instant::now();
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            std::thread::sleep(Duration::from_millis(500));
+            cancel.request();
+        });
+        assert!(matches!(probe(Tool::Whatgrew, &places, &cancel), Status::Broken { .. }));
+    });
+    assert!(started.elapsed() < Duration::from_secs(10));
+    // Nothing is started any more after that.
+    let call = Call { args: vec![], folder: None };
+    assert_eq!(run(&fake.path(), &call, &cancel, |_| {}), Outcome::Cancelled);
 }
 
 #[test]

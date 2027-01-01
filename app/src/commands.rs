@@ -2,6 +2,7 @@
 //! the core.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use benchrack_core::locate::Places;
@@ -10,7 +11,7 @@ use benchrack_core::progress::Progress;
 use benchrack_core::request::{Own, Request};
 use benchrack_core::run::{Cancel, Outcome, run};
 use benchrack_core::tool::Tool;
-use benchrack_core::{failures, history};
+use benchrack_core::{failures, history, surroundings};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::ipc::Channel;
@@ -26,6 +27,10 @@ pub struct App {
     pub chosen: Mutex<Chosen>,
     /// The run that is going on. There is at most one.
     pub running: Mutex<Option<Cancel>>,
+    /// Requested when the window closes. Ends the programs that are asked for their version.
+    pub closing: Cancel,
+    /// How many of them there are.
+    pub asking: AtomicUsize,
     /// Folders named in the last report. Only these can be opened.
     pub folders: Mutex<Vec<PathBuf>>,
     pub drops: Mutex<Option<Channel<Drop>>>,
@@ -38,6 +43,8 @@ impl App {
             check,
             chosen: Mutex::new(chosen),
             running: Mutex::default(),
+            closing: Cancel::default(),
+            asking: AtomicUsize::new(0),
             folders: Mutex::default(),
             drops: Mutex::default(),
         }
@@ -70,7 +77,17 @@ pub fn ready(handle: AppHandle, problems: Vec<String>) {
 
 #[tauri::command(async)]
 pub fn status(handle: AppHandle, tool: Tool) -> Status {
-    probe(tool, &places(&handle, tool))
+    ask(&handle, tool, || places(&handle, tool))
+}
+
+/// Like `probe`, but closing the window ends it. The places are looked up inside, because
+/// that can start a program as well, see `surroundings`.
+fn ask(handle: &AppHandle, tool: Tool, places: impl FnOnce() -> Places) -> Status {
+    let app = handle.state::<App>();
+    app.asking.fetch_add(1, Ordering::SeqCst);
+    let status = probe(tool, &places(), &app.closing);
+    app.asking.fetch_sub(1, Ordering::SeqCst);
+    status
 }
 
 pub fn places(handle: &AppHandle, tool: Tool) -> Places {
@@ -78,7 +95,7 @@ pub fn places(handle: &AppHandle, tool: Tool) -> Places {
     let resources = handle.path().resource_dir().ok();
     let bundled = beside.into_iter().chain(resources).map(|folder| folder.join("tools")).collect();
     let chosen = lock(&handle.state::<App>().chosen).get(tool).map(Path::to_owned);
-    Places { chosen, bundled, path: Vec::new() }.with_path(std::env::var_os("PATH").as_deref())
+    Places { chosen, bundled, path: Vec::new() }.with_path(surroundings::path().as_deref())
 }
 
 #[derive(Clone, Serialize)]
@@ -120,13 +137,18 @@ fn execute(
     cancel: &Cancel,
     events: &Channel<Event>,
 ) -> Result<Outcome, String> {
-    let Status::Ready { path, can, .. } = status(handle.clone(), request.tool()) else {
-        return Err(format!("{} is not ready.", request.tool().name()));
+    let tool = request.tool();
+    let status = probe(tool, &places(handle, tool), cancel);
+    if cancel.requested() {
+        return Ok(Outcome::Cancelled);
+    }
+    let Status::Ready { path, can, .. } = status else {
+        return Err(format!("{} is not ready.", tool.name()));
     };
     let own = matches!(request, Request::Crashdummy(_)).then(|| own_folders(handle)).flatten();
     let call = request.call(&can, own.as_ref())?;
     if let Request::Whatgrew(growth) = request
-        && let Some(files) = history::files(&path, &growth.folder)
+        && let Some(files) = history::files(&path, &growth.folder, cancel)
     {
         let _ = events.send(Event::Files { files });
     }
@@ -169,7 +191,7 @@ pub fn choose_program(handle: AppHandle, tool: Tool) -> Result<Option<Status>, S
         return Ok(None);
     };
     // Checked before it is remembered, so that a wrong choice changes nothing.
-    let status = probe(tool, &Places { chosen: Some(program.clone()), ..Places::default() });
+    let status = ask(&handle, tool, || Places { chosen: Some(program.clone()), ..Places::default() });
     if matches!(status, Status::Ready { .. }) {
         lock(&handle.state::<App>().chosen)
             .set(tool, program)

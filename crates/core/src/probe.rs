@@ -3,13 +3,14 @@
 use std::ffi::OsString;
 use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
 
 use crate::locate::{Origin, Places};
 use crate::process::Tree;
-use crate::run::command;
+use crate::run::{Cancel, command};
 use crate::tool::{Tool, Version};
 
 /// A virus scanner may look at a new program for a while before it starts.
@@ -84,18 +85,19 @@ fn abilities(help: &str) -> Vec<Ability> {
     Ability::ALL.into_iter().filter(|ability| options.contains(&ability.option())).collect()
 }
 
-pub fn probe(tool: Tool, places: &Places) -> Status {
+/// `cancel` ends the program that is being asked.
+pub fn probe(tool: Tool, places: &Places, cancel: &Cancel) -> Status {
     let Some((path, origin)) = places.find(tool) else {
         return Status::Missing;
     };
-    let version = match ask(&path, &["--version".into()]).and_then(|text| read_version(tool, &text)) {
+    let version = match ask(&path, &["--version".into()], cancel).and_then(|text| read_version(tool, &text)) {
         Ok(version) => version,
         Err(reason) => return Status::Broken { path, reason },
     };
     if !tool.fits(version) {
         return Status::Misfit { path, version, oldest: tool.oldest(), too_new: tool.too_new() };
     }
-    let can = ask(&path, &["--help".into()]).map(|help| abilities(&help)).unwrap_or_default();
+    let can = ask(&path, &["--help".into()], cancel).map(|help| abilities(&help)).unwrap_or_default();
     Status::Ready { path, origin, version, can }
 }
 
@@ -109,10 +111,20 @@ fn read_version(tool: Tool, text: &str) -> Result<Version, String> {
 }
 
 /// The standard output of the program with these arguments.
-pub(crate) fn ask(program: &Path, args: &[OsString]) -> Result<String, String> {
-    let mut command = command(program, args);
+pub(crate) fn ask(program: &Path, args: &[OsString], cancel: &Cancel) -> Result<String, String> {
+    ask_within(&mut command(program, args), PATIENCE, cancel)
+}
+
+pub(crate) fn ask_within(
+    command: &mut Command,
+    patience: Duration,
+    cancel: &Cancel,
+) -> Result<String, String> {
+    if cancel.requested() {
+        return Err("Cancelled.".into());
+    }
     command.stderr(std::process::Stdio::null());
-    let mut tree = Tree::start(&mut command).map_err(|error| format!("It could not be started: {error}"))?;
+    let mut tree = Tree::start(command).map_err(|error| format!("It could not be started: {error}"))?;
     let Some(out) = tree.child().stdout.take() else {
         return Err("Its output could not be read.".into());
     };
@@ -121,10 +133,13 @@ pub(crate) fn ask(program: &Path, args: &[OsString]) -> Result<String, String> {
         let _ = out.take(MAX_OUTPUT).read_to_end(&mut text);
         text
     });
-    let deadline = Instant::now() + PATIENCE;
+    let deadline = Instant::now() + patience;
     while !reader.is_finished() || matches!(tree.try_wait(), Ok(None)) {
+        if cancel.requested() {
+            return Err("Cancelled.".into());
+        }
         if Instant::now() > deadline {
-            return Err(format!("It did not answer within {} seconds.", PATIENCE.as_secs()));
+            return Err(format!("It did not answer within {} seconds.", patience.as_secs()));
         }
         std::thread::sleep(Duration::from_millis(3));
     }
