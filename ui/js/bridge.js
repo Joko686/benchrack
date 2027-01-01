@@ -9,7 +9,7 @@
  *   | { state: 'broken', path: string, reason: string }} Status
  * @typedef {{ result: 'report', report: any, notes: string[] }
  *   | { result: 'cancelled' }
- *   | { result: 'failed', reason: string, notes: string[] }} Outcome
+ *   | { result: 'failed', reason: string, notes: string[], unchanged?: boolean }} Outcome
  * @typedef {{ kind: 'progress', progress: import('./run.js').Progress } | { kind: 'files', files: number }} Event
  * @typedef {{ kind: 'enter' | 'over' | 'drop' | 'leave', paths: string[], x: number, y: number }} Drop
  * @typedef {{

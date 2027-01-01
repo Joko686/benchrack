@@ -72,6 +72,11 @@ test('an update that was cancelled says so, and waits for a tool that is running
   session.start(redtape, { file: 'README.md' });
   await finish({ result: 'cancelled' });
   assert.doesNotMatch(element.textContent, /may already be updated/);
+
+  session.start(redtape, { file: 'README.md', update: true });
+  await finish({ result: 'failed', reason: 'The README was not updated.', notes: ["README.md:5: it is not clear"], unchanged: true });
+  assert.match(element.textContent, /The README was not updated\.README\.md:5: it is not clear/);
+  assert.doesNotMatch(element.textContent, /may already be updated/);
 });
 
 test('a system without a program for the tool is named', async () => {

@@ -87,7 +87,7 @@ impl Fake {
 
 fn failure(outcome: Outcome) -> (String, Vec<String>) {
     match outcome {
-        Outcome::Failed { reason, notes } => (reason, notes),
+        Outcome::Failed { reason, notes, .. } => (reason, notes),
         other => panic!("{other:?}"),
     }
 }
@@ -183,8 +183,10 @@ fn redtape_can_update_before_it_checks() {
     assert_eq!(std::fs::read_to_string(&updated).unwrap(), "update a b");
 
     let fake = Fake::new(Tool::Redtape, "refuses");
-    let (reason, notes) = failure(run(&fake.path(), &call, &Cancel::default(), |_| {}));
-    assert_eq!(reason, "The tool ended with exit code 1 without doing its work.");
+    let outcome = run(&fake.path(), &call, &Cancel::default(), |_| {});
+    assert!(matches!(outcome, Outcome::Failed { unchanged: true, .. }), "{outcome:?}");
+    let (reason, notes) = failure(outcome);
+    assert_eq!(reason, "The README was not updated.");
     assert_eq!(notes, ["redtape: nothing was written, because a command failed"]);
 }
 
