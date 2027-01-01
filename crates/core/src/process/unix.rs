@@ -1,5 +1,6 @@
 //! The program leads a process group of its own. A tool may put its children into
-//! further groups, so before it is asked to stop, its descendants are written down.
+//! further groups, so its descendants are written down from time to time, and before it is
+//! asked to stop.
 
 use std::io;
 use std::os::unix::process::CommandExt;
@@ -39,33 +40,30 @@ impl Group {
     pub fn ask_to_stop(&self, _child: &Child) -> bool {
         // A stopped program cannot start another child while we look.
         signal(self.leader, libc::SIGSTOP);
-        self.remember_descendants();
+        self.look();
         let sent = signal(self.leader, libc::SIGTERM);
         signal(self.leader, libc::SIGCONT);
         sent
     }
 
-    fn remember_descendants(&self) {
-        let found = descendants(&list(), self.leader);
-        *self.descendants.lock().unwrap_or_else(PoisonError::into_inner) = found;
+    pub fn look(&self) {
+        let now = list();
+        let mut known = self.descendants.lock().unwrap_or_else(PoisonError::into_inner);
+        *known = family(&now, self.leader, &known);
     }
 
     pub fn kill(&mut self, child: &mut Child) {
-        // Still running means that its children can be found. Otherwise the list from
-        // `ask_to_stop` has to do.
+        // Still running means that its children can be found. Otherwise the last list has
+        // to do.
         if matches!(child.try_wait(), Ok(None)) {
             signal(self.leader, libc::SIGSTOP);
-            self.remember_descendants();
+            self.look();
         }
         signal(-self.leader, libc::SIGKILL);
         let known = std::mem::take(self.descendants.get_mut().unwrap_or_else(PoisonError::into_inner));
         if !known.is_empty() {
-            let now = list();
-            for process in known {
-                // The parent changes when the original one has ended.
-                if now.iter().any(|p| p.id == process.id && p.started == process.started) {
-                    signal(process.id, libc::SIGKILL);
-                }
+            for process in family(&list(), self.leader, &known) {
+                signal(process.id, libc::SIGKILL);
             }
         }
         let _ = child.wait();
@@ -94,6 +92,20 @@ fn read(line: &str) -> Option<Process> {
     let id = words.next()?.parse().ok()?;
     let parent = words.next()?.parse().ok()?;
     Some(Process { id, parent, started: words.collect::<Vec<_>>().join(" ") })
+}
+
+/// The descendants of `root`, and those of `known` that still run, with their own. A process
+/// whose parent has ended belongs to somebody else from then on.
+fn family(all: &[Process], root: libc::pid_t, known: &[Process]) -> Vec<Process> {
+    let mut found = descendants(all, root);
+    for process in all.iter().filter(|p| known.iter().any(|k| k.id == p.id && k.started == p.started)) {
+        for member in std::iter::once(process.clone()).chain(descendants(all, process.id)) {
+            if !found.contains(&member) {
+                found.push(member);
+            }
+        }
+    }
+    found
 }
 
 fn descendants(all: &[Process], root: libc::pid_t) -> Vec<Process> {
@@ -131,6 +143,17 @@ mod tests {
         let ids: Vec<_> = descendants(&all, 10).iter().map(|p| p.id).collect();
         assert_eq!(ids, [11, 12]);
         assert!(descendants(&all, 20).is_empty());
+    }
+
+    #[test]
+    fn a_process_is_not_forgotten_when_its_parent_ends() {
+        let read = |lines: &[&str]| lines.iter().filter_map(|line| read(line)).collect::<Vec<_>>();
+        let before = read(&["10 1 Fri 09:00", "11 10 Fri 09:01", "12 11 Fri 09:02", "13 11 Fri 09:03"]);
+        let known = family(&before, 10, &[]);
+        // 11 has ended, 12 has started 14, and 13 is the number of another program now.
+        let now = read(&["10 1 Fri 09:00", "12 1 Fri 09:02", "14 12 Fri 09:05", "13 1 Fri 09:06"]);
+        let ids: Vec<_> = family(&now, 10, &known).iter().map(|p| p.id).collect();
+        assert_eq!(ids, [12, 14]);
     }
 
     #[test]

@@ -31,6 +31,9 @@ fn main() -> ExitCode {
     let name = own.file_stem().and_then(|n| n.to_str()).unwrap_or("fake").to_owned();
 
     if args.iter().any(|a| a == "--version") {
+        if does("mute") {
+            std::thread::sleep(Duration::from_secs(60));
+        }
         if does("silent") {
             return ExitCode::SUCCESS;
         }
@@ -55,19 +58,27 @@ fn main() -> ExitCode {
     eprintln!("{name}: \u{1b}[33ma warning\u{1b}[0m");
     eprintln!(r#"{{"event":"started","name":"{name}","done":0,"total":2,"message":"begins"}}"#);
     eprintln!(r#"{{"event":"step","name":"one","done":1,"total":2,"message":"One","verdict":"pass"}}"#);
-    if does("leaves-child") || does("hangs") {
+    if does("leaves-child") || does("dies") || does("hangs") {
         let file = own.with_extension("alive");
-        let child = Command::new(&own)
-            .arg(format!("--touch={}", file.display()))
-            .stdin(Stdio::null())
-            // The child keeps our pipes open on purpose.
-            .spawn();
-        if child.is_err() {
+        let mut child = Command::new(&own);
+        // The child keeps our pipes open on purpose.
+        child.arg(format!("--touch={}", file.display())).stdin(Stdio::null());
+        #[cfg(unix)]
+        if does("dies") {
+            // Like the programs that crashdummy tests.
+            std::os::unix::process::CommandExt::process_group(&mut child, 0);
+        }
+        if child.spawn().is_err() {
             return ExitCode::from(91);
         }
         while !file.exists() {
             std::thread::sleep(Duration::from_millis(5));
         }
+    }
+    if does("dies") {
+        // Long enough to be seen with its child.
+        std::thread::sleep(Duration::from_secs(4));
+        return ExitCode::from(92);
     }
     if does("hangs") {
         let tidy = does("tidies-up");

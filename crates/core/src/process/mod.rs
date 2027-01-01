@@ -47,6 +47,12 @@ impl Tree {
         self.child.try_wait()
     }
 
+    /// Writes down which processes belong to the program. On Unix they could not be found
+    /// any more after it has died.
+    pub fn look(&mut self) {
+        self.group.look();
+    }
+
     /// Asks the program to stop, as Ctrl-C does in a terminal, and gives it time to clean
     /// up. Whatever still runs after that is killed.
     pub fn stop(&mut self, patience: Duration) {

@@ -89,6 +89,10 @@ impl Group {
         Ok(Group { job })
     }
 
+    /// The job knows its processes.
+    #[expect(clippy::unused_self, reason = "the other systems need it")]
+    pub fn look(&self) {}
+
     /// Sends Ctrl-Break to the hidden console of the program. Without a helper there is no
     /// safe way to do that, and the program is killed right away.
     pub fn ask_to_stop(&self, child: &Child) -> bool {

@@ -6,9 +6,11 @@ mod options;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use benchrack_core::probe::{Status, probe};
+use benchrack_core::run::Cancel;
 use benchrack_core::tool::Tool;
 use tauri::webview::Color;
 use tauri::{AppHandle, DragDropEvent, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, WindowEvent};
@@ -128,12 +130,13 @@ fn own_folder() -> Option<PathBuf> {
 /// Without this, a tool would go on after the window is closed.
 fn end_run(handle: &AppHandle) {
     let app = handle.state::<App>();
+    app.closing.request();
     if let Some(cancel) = &*lock(&app.running) {
         cancel.request();
     }
     // As long as `run` waits for a tool to clean up, and a bit longer.
     for _ in 0..240 {
-        if lock(&app.running).is_none() {
+        if lock(&app.running).is_none() && app.asking.load(Ordering::SeqCst) == 0 {
             return;
         }
         std::thread::sleep(Duration::from_millis(50));
@@ -160,7 +163,7 @@ fn dragged(window: &tauri::Window, event: &DragDropEvent) {
 fn check(handle: &AppHandle, problems: &[String]) -> i32 {
     let mut text = format!("benchrack {}: the window works", env!("CARGO_PKG_VERSION"));
     for tool in Tool::ALL {
-        let status = match probe(tool, &commands::places(handle, tool)) {
+        let status = match probe(tool, &commands::places(handle, tool), &Cancel::default()) {
             Status::Ready { path, version, .. } => format!("{version}, {}", path.display()),
             Status::Missing => "not found".into(),
             Status::Misfit { path, version, .. } => format!("{version} does not fit, {}", path.display()),
