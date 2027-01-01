@@ -1,0 +1,85 @@
+{
+  "schema": 1,
+  "name": "gizmo",
+  "commands": {
+    "": {
+      "summary": "gizmo deploys things",
+      "dialect": "generic",
+      "status": {
+        "state": "read"
+      },
+      "flags": [
+        {
+          "names": [
+            "-v",
+            "--verbose"
+          ],
+          "description": "Print more"
+        }
+      ],
+      "lines": {
+        "total": 7,
+        "uncertain": 0
+      }
+    },
+    "deploy": {
+      "summary": "Deploy a build",
+      "dialect": "generic",
+      "status": {
+        "state": "read"
+      },
+      "flags": [
+        {
+          "names": [
+            "--confirm"
+          ],
+          "description": "Skip the question"
+        },
+        {
+          "names": [
+            "--region"
+          ],
+          "takes": "value",
+          "value_name": "string",
+          "default": "eu",
+          "description": "Where to deploy (default \"eu\")"
+        },
+        {
+          "names": [
+            "--wait"
+          ],
+          "description": "Wait until it runs"
+        }
+      ],
+      "args": [
+        {
+          "name": "build",
+          "required": true
+        }
+      ],
+      "lines": {
+        "total": 6,
+        "uncertain": 0
+      }
+    },
+    "status": {
+      "summary": "Show what is running",
+      "dialect": "generic",
+      "status": {
+        "state": "read"
+      },
+      "flags": [
+        {
+          "names": [
+            "--json"
+          ],
+          "description": "Print JSON"
+        }
+      ],
+      "lines": {
+        "total": 4,
+        "uncertain": 0
+      }
+    }
+  }
+}
