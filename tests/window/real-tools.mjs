@@ -124,7 +124,7 @@ const tests = {
 
   async 'cancelling ends the tool and keeps the window'(app) {
     await app.click('nav button', 'crashdummy');
-    await app.see('.status', 'Ready');
+    await app.see('.go:enabled');
     await app.type('#field-command', 'python convert.py');
     await app.type('#field-folder', join(samples, 'readings'));
     await app.click('.go');
