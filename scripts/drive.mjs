@@ -17,6 +17,23 @@ async function freePort() {
   return port;
 }
 
+/**
+ * Asks a window to close, as its button does. `taskkill` takes the first window of a program,
+ * and that is a hidden one of Tauri as soon as another program is in front.
+ */
+const CLOSE = `Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices;
+public static class Close {
+  [DllImport("user32", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string type, string title);
+  [DllImport("user32")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
+  [DllImport("user32")] static extern bool PostMessage(IntPtr window, uint message, IntPtr w, IntPtr l);
+  public static void Window(uint process) {
+    for (var window = IntPtr.Zero; (window = FindWindowEx(IntPtr.Zero, window, "Tauri Window", null)) != IntPtr.Zero;) {
+      uint owner; GetWindowThreadProcessId(window, out owner);
+      if (owner == process) PostMessage(window, 0x10, IntPtr.Zero, IntPtr.Zero); // WM_CLOSE
+    }
+  }
+}'`;
+
 export class App {
   /** Starts the program with its own empty data folder. */
   static async open(program, { args = [], env = {} } = {}) {
@@ -141,8 +158,7 @@ export class App {
   /** Closes the window as the user does. */
   async close() {
     this.socket?.close();
-    // Without /F this only asks the window to close.
-    spawnSync('taskkill', ['/PID', String(this.process.pid)], { stdio: 'ignore' });
+    spawnSync('powershell', ['-NoProfile', '-Command', `${CLOSE}; [Close]::Window(${this.process.pid})`], { stdio: 'ignore' });
     const code = await Promise.race([this.exited, sleep(15_000).then(() => 'late')]);
     if (code === 'late') {
       const { stdout } = spawnSync('powershell', ['-NoProfile', '-Command', `Get-CimInstance Win32_Process | Where-Object { $_.ParentProcessId -eq ${this.process.pid} -or $_.ProcessId -eq ${this.process.pid} } | ForEach-Object { "$($_.ProcessId) $($_.ThreadCount) threads $($_.CommandLine)" }; (Get-Process -Id ${this.process.pid}).MainWindowTitle`], { encoding: 'utf8' });
