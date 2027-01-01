@@ -148,8 +148,20 @@ fn a_child_that_was_left_behind_does_not_block_the_result() {
 }
 
 #[test]
+fn a_cancelled_tool_may_clean_up() {
+    #[cfg(windows)]
+    benchrack_core::process::set_helper(fake_tool().to_owned());
+    let fake = Fake::new(Tool::Crashdummy, "hangs\ntidies-up");
+    cancel_when_stuck(&fake);
+    assert!(fake.path().with_extension("tidy").exists());
+}
+
+#[test]
 fn cancelling_ends_the_tool_and_its_children() {
-    let fake = Fake::new(Tool::Crashdummy, "hangs");
+    cancel_when_stuck(&Fake::new(Tool::Crashdummy, "hangs"));
+}
+
+fn cancel_when_stuck(fake: &Fake) {
     let cancel = Cancel::default();
     let call = Call { args: vec![], folder: None };
     let started = Instant::now();

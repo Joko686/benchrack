@@ -12,6 +12,8 @@ use unix as platform;
 mod windows;
 #[cfg(windows)]
 use windows as platform;
+#[cfg(windows)]
+pub use windows::{INTERRUPT, interrupt, set_helper};
 
 /// A running program and its children. Dropping it ends all of them.
 #[derive(Debug)]
