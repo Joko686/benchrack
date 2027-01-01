@@ -82,6 +82,16 @@ test('crashdummy: a failure folder can be opened', () => {
   assert.deepEqual(opened, ['C:/kept/kill-torn-1']);
 });
 
+test('crashdummy: says so when a failure folder is gone', async () => {
+  const report = load('crashdummy');
+  report.checks.find((c) => c.verdict === 'fail').findings[0].folder = 'C:/kept/kill-torn-1';
+  const box = show(pages.crashdummy.result(report, live, { openFolder: () => Promise.reject('It is not there any more.') }));
+  const button = [...box.querySelectorAll('button')].find((b) => b.textContent === 'Open failure folder');
+  button.click();
+  await new Promise((done) => setTimeout(done, 0));
+  assert.equal(button.parentElement.querySelector('[role=status]').textContent, 'It is not there any more.');
+});
+
 test('argbreak: says what came out when an option was tried', () => {
   const report = load('argbreak');
   const finding = report.scan.hits[0].finding;
