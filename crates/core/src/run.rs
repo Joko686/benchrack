@@ -24,7 +24,7 @@ const MAX_LINE: u64 = 64 * 1024;
 /// Lines of plain text that are kept to explain a failure.
 const MAX_TEXTS: usize = 50;
 /// How long a tool may clean up after it was asked to stop.
-const PATIENCE: Duration = Duration::from_secs(5);
+const PATIENCE: Duration = Duration::from_secs(10);
 
 /// Set by the window to end a run.
 #[derive(Debug, Clone, Default)]

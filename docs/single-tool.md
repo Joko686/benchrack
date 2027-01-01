@@ -32,4 +32,4 @@ tool repository can do, from the least work to the most:
 - Options that came later, such as `--bundle`, `--app` and `--probe`, are used if `--help`
   lists them.
 - An interrupt (Ctrl-Break on Windows, `SIGTERM` elsewhere) ends the tool and lets it clean up. After
-  five seconds it is ended by force, with everything that it started.
+  ten seconds it is ended by force, with everything that it started.

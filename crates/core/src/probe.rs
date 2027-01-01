@@ -52,18 +52,22 @@ pub enum Ability {
     Bundle,
     /// crashdummy tests apps that stay open.
     App,
+    /// crashdummy gives an app a copy of real settings.
+    Data,
     /// argbreak tries suspicious options for real.
     Probe,
 }
 
 impl Ability {
-    const ALL: [Ability; 4] = [Ability::Progress, Ability::Bundle, Ability::App, Ability::Probe];
+    const ALL: [Ability; 5] =
+        [Ability::Progress, Ability::Bundle, Ability::App, Ability::Data, Ability::Probe];
 
     fn option(self) -> &'static str {
         match self {
             Ability::Progress => "--progress",
             Ability::Bundle => "--bundle",
             Ability::App => "--app",
+            Ability::Data => "--data",
             Ability::Probe => "--probe",
         }
     }

@@ -132,7 +132,7 @@ fn end_run(handle: &AppHandle) {
         cancel.request();
     }
     // As long as `run` waits for a tool to clean up, and a bit longer.
-    for _ in 0..140 {
+    for _ in 0..240 {
         if lock(&app.running).is_none() {
             return;
         }

@@ -46,7 +46,7 @@ function wandering(tick) {
  */
 export function checks(live, progress) {
   const total = Math.min(progress.total ?? 0, MOST_STEPS);
-  if (progress.event !== 'step' || total === 0) return { ...live, text: progress.message || live.text };
+  if (progress.event !== 'step' || total === 0) return { ...live, text: capital(progress.message) || live.text };
   const segments = live.segments.length === total ? live.segments.slice() : idle(total);
   const done = Math.min(progress.done, total);
   for (let i = 0; i < done; i += 1) {
@@ -55,8 +55,11 @@ export function checks(live, progress) {
   }
   const title = capital(progress.message || progress.name);
   if (progress.verdict !== undefined) {
-    if (done > 0) segments[done - 1] = { name: title, kind: kindOf(progress.verdict) };
-    return { ...live, segments, text: `Checked ${done} of ${total}: ${title}` };
+    // Now the message is the result, and the title is known from the beginning of the check.
+    const begun = segments[done - 1];
+    const name = begun?.name || capital(progress.name);
+    if (begun) segments[done - 1] = { name: `${name}: ${progress.message}`, kind: kindOf(progress.verdict) };
+    return { ...live, segments, text: `Checked ${done} of ${total}: ${name}` };
   }
   if (progress.name === 'baseline' || progress.name === 'control') return { ...live, segments, text: title };
   if (done < total) segments[done] = { name: title, kind: 'active' };
@@ -70,7 +73,7 @@ export function checks(live, progress) {
  * @returns {Live}
  */
 export function pages(live, progress) {
-  if (progress.event !== 'step') return { ...live, text: progress.message || live.text };
+  if (progress.event !== 'step') return { ...live, text: capital(progress.message) || live.text };
   const names = live.segments.filter((s) => s.kind === 'seen');
   if (names.length < MOST_STEPS) names.push({ name: progress.name, kind: 'seen' });
   const rest = Math.max(UNKNOWN, Math.min(progress.total ?? 0, MOST_STEPS)) - names.length;
@@ -86,7 +89,7 @@ export function pages(live, progress) {
 export function files(live, progress) {
   const tick = live.tick + 1;
   const text = `${progress.event === 'finished' ? 'Comparing' : 'Scanning'}, ${progress.message || `${count(progress.done)} files`}`;
-  if (progress.event === 'started') return { ...live, text: progress.message || live.text };
+  if (progress.event === 'started') return { ...live, text: capital(progress.message) || live.text };
   const known = progress.event === 'finished' ? progress.done : live.files;
   if (!known) return { ...live, segments: wandering(tick), text, tick };
   const full = Math.floor(Math.min(progress.done / known, 1) * UNKNOWN);

@@ -5,7 +5,7 @@ import { checks } from '../run.js';
 import { kindOf } from '../strip.js';
 
 /**
- * @typedef {{ summary: string, details: string[], reproduce: string, folder?: string }} Finding
+ * @typedef {{ summary: string, details: string[], reproduce: string, folder?: string | null }} Finding
  * @typedef {{ id: string, title: string, severity: string, verdict: string, summary: string, findings: Finding[] }} Check
  * @typedef {{ stars: number, capped: boolean, passed: number, warned: number, failed: number, skipped: number }} Rating
  * @typedef {{ command: string[], baseline: { problem: string | null }, rating: Rating | null, checks: Check[],
@@ -65,7 +65,7 @@ const READY = {
   file: { text: 'It writes a file', label: 'File', hint: '~/app/state' },
 };
 const COMMAND_NOTE = 'The command runs about 100 times in copies of the folder and gets killed on purpose. What it does outside of the folder, for example to a database, is real.';
-const APP_NOTE = 'The app starts with empty settings of its own. Your real settings stay untouched. What it does over the network is real.';
+const APP_NOTE = 'The app starts with settings of its own: none, or a copy. Your real settings stay untouched. What it does over the network is real.';
 
 /** @param {Record<string, string>} values */
 export function ready({ ready: kind = '', readyText = '' }) {
@@ -84,7 +84,7 @@ export const crashdummy = {
   what: 'Kills a program halfway and checks what it leaves behind.',
   icon: 'M10 2A8 8 0 1 1 9.99 2ZM10 2V18M2 10H18',
   start: 'Start crash test',
-  defaults: { command: '', folder: '', mode: 'command', ready: '', readyText: '' },
+  defaults: { command: '', folder: '', mode: 'command', ready: '', readyText: '', data: '' },
   live: checks,
 
   /** @param {import('../page.js').Context} ctx */
@@ -93,6 +93,7 @@ export const crashdummy = {
     let kind = kinds.find((known) => known === values.ready) ?? kinds[0] ?? 'port';
     let app = values.mode === 'app';
     let able = false;
+    let copies = false;
     save({ ready: kind });
 
     const command = textField({ label: 'Command', name: 'command', value: values.command ?? '', onInput: (v) => save({ command: v }) });
@@ -128,6 +129,10 @@ export const crashdummy = {
     const detail = input(detailField);
     const readiness = h('div', { class: 'fields' },
       h('div', { class: 'field' }, h('label', { for: 'field-ready' }, 'The app has started when'), select), detailField);
+    const settings = h('div', { class: 'fields' }, textField({
+      label: 'Settings to copy (optional)', name: 'data', value: values.data ?? '', placeholder: 'None, the app starts as if it were new',
+      onInput: (v) => save({ data: v }), onBrowse: () => bridge.choose('folder'), browseLabel: 'Browse for the folder with the settings of the app',
+    }));
     const note = h('p', { class: 'soft small' });
 
     const modes = h('div', { class: 'bar' }, mode);
@@ -137,6 +142,7 @@ export const crashdummy = {
       modes.hidden = !able;
       program.hidden = !on;
       readiness.hidden = !on;
+      settings.hidden = !on || !copies;
       label(command).textContent = on ? 'Program' : 'Command';
       input(command).placeholder = on ? 'The app, or a command that starts it' : 'python convert.py';
       label(folder).textContent = on ? 'Folder to run in (optional)' : 'Folder to run in';
@@ -147,16 +153,17 @@ export const crashdummy = {
     }
     watch((can) => {
       able = can.includes('app');
+      copies = can.includes('data');
       show();
     });
     show();
-    return [modes, h('div', { class: 'fields' }, command, folder), readiness, note];
+    return [modes, h('div', { class: 'fields' }, command, folder), readiness, settings, note];
   },
 
   /** @param {Record<string, string>} values @param {import('../bridge.js').Ability[]} can */
   request: (values, can) => ({
     command: values.command, folder: values.folder,
-    ...(values.mode === 'app' && can.includes('app') ? { app: true, ready: ready(values) } : {}),
+    ...(values.mode === 'app' && can.includes('app') ? { app: true, ready: ready(values), data: can.includes('data') ? values.data ?? '' : '' } : {}),
   }),
 
   /** @param {Report} report @param {import('../run.js').Live} _live @param {import('../bridge.js').Bridge} bridge */
@@ -176,6 +183,8 @@ export const crashdummy = {
         rating?.capped && h('p', { class: 'soft' }, `A failed critical check limits the rating to ${CAP} stars.`),
         rating && report.notes.map((note) => h('p', { class: 'soft' }, `${capital(note)}.`)),
         [...failed, ...warned].map((check) => problem(check, bridge)),
+        report.checks.some((check) => check.findings.some((finding) => finding.folder)) && h('p', { class: 'soft small' },
+          'A failure folder is made to be passed on. It holds a copy of the tested folder, so look through it first.'),
         h('div', {},
           skipped.length > 0 && more(skipped.length === 1 ? 'Show the check that was skipped' : `Show the ${skipped.length} checks that were skipped`,
             skipped.map((check) => `${check.title}: ${check.summary}`)),

@@ -46,6 +46,10 @@ const tests = {
     await app.click('.go');
     await app.see('.stop', 'Cancel');
     const asked = reportLater('crashdummy', ['--json', '--', 'python', 'convert.py'], join(samples, 'readings'));
+    if (knows('crashdummy', '--progress')) {
+      await app.see('.status', 'of 16', 60);
+      await app.see('.run .strip .bad', '', 60);
+    }
     await app.see('.status', 'Finished', 240);
     const expected = await asked;
     await app.click('nav .brand');
