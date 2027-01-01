@@ -1,0 +1,179 @@
+name: Release
+
+# A tag v* builds and publishes. A pull request that changes the release, or a manual run,
+# builds and starts the same files without publishing them.
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - app/tauri.*
+      - tools.json
+      - scripts/tools.mjs
+      - scripts/started.mjs
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    name: check version and notes
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Read the version
+        id: version
+        run: |
+          version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "benchrack").version')
+          if [[ $GITHUB_REF_TYPE == tag && $GITHUB_REF_NAME != "v$version" ]]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match version $version"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Take the release notes from CHANGELOG.md
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if [[ $GITHUB_REF_TYPE == tag ]] && grep -F "## [$VERSION]" CHANGELOG.md | grep -q Unreleased; then
+            echo "::error::CHANGELOG.md still says Unreleased for $VERSION"
+            exit 1
+          fi
+          awk -v heading="## [$VERSION]" '
+            index($0, heading) == 1 { found = 1; next }
+            found && /^(## |\[[^]]+\]:)/ { exit }
+            found
+          ' CHANGELOG.md > notes.md
+          grep -q '[^[:space:]]' notes.md
+          cat notes.md
+      - uses: actions/upload-artifact@v7
+        with:
+          name: notes
+          path: notes.md
+
+  build:
+    name: build (${{ matrix.name }})
+    needs: check
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: windows-x64, os: windows-latest }
+          # The older system, so that the program runs on both.
+          - { name: linux-x64, os: ubuntu-22.04 }
+          - { name: macos-arm64, os: macos-latest }
+          - { name: macos-x64, os: macos-15-intel }
+    env:
+      NAME: benchrack-${{ needs.check.outputs.version }}-${{ matrix.name }}
+      # Link the C runtime into the Windows program, so it needs no redistributable.
+      RUSTFLAGS: ${{ runner.os == 'Windows' && '-C target-feature=+crt-static' || '' }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev librsvg2-dev file xvfb
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run tools
+      - run: npx tauri build --config app/tauri.release.conf.json -- --locked
+
+      - name: Collect, install and start (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          mkdir -p dist "stage/$NAME"
+          cp target/release/bundle/nsis/*-setup.exe "dist/$NAME-setup.exe"
+          cp -r target/release/benchrack.exe tools LICENSE README.md "stage/$NAME/"
+          (cd stage && 7z a -tzip "../dist/$NAME-portable.zip" "$NAME" > /dev/null)
+          node scripts/started.mjs "stage/$NAME/benchrack.exe"
+          powershell -NoProfile -Command "Start-Process -Wait 'dist/$NAME-setup.exe' '/S'"
+          node scripts/started.mjs "$LOCALAPPDATA/benchrack/benchrack.exe"
+
+      - name: Collect, install and start (Linux)
+        if: runner.os == 'Linux'
+        env:
+          # There is no FUSE for the AppImage here.
+          APPIMAGE_EXTRACT_AND_RUN: 1
+        run: |
+          mkdir -p dist
+          cp target/release/bundle/deb/*.deb "dist/$NAME.deb"
+          cp target/release/bundle/appimage/*.AppImage "dist/$NAME.AppImage"
+          xvfb-run -a node scripts/started.mjs "dist/$NAME.AppImage"
+          sudo apt-get install -y "./dist/$NAME.deb"
+          xvfb-run -a node scripts/started.mjs /usr/bin/benchrack
+
+      - name: Collect, install and start (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          mkdir -p dist
+          cp target/release/bundle/dmg/*.dmg "dist/$NAME.dmg"
+          hdiutil attach "dist/$NAME.dmg" -nobrowse -mountpoint "$RUNNER_TEMP/image"
+          cp -R "$RUNNER_TEMP/image/benchrack.app" "$RUNNER_TEMP/"
+          hdiutil detach "$RUNNER_TEMP/image"
+          codesign --verify --deep --strict "$RUNNER_TEMP/benchrack.app"
+          node scripts/started.mjs "$RUNNER_TEMP/benchrack.app/Contents/MacOS/benchrack"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: files-${{ matrix.name }}
+          path: dist/*
+          if-no-files-found: error
+
+  checksums:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: files-*
+          merge-multiple: true
+          path: dist
+      - name: Write SHA256SUMS
+        working-directory: dist
+        run: |
+          sha256sum benchrack-* > SHA256SUMS
+          cat SHA256SUMS
+          [[ $(wc -l < SHA256SUMS) -eq 6 ]]
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release
+          path: dist/*
+
+  publish:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: checksums
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      # For the build provenance attestation.
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+          path: dist
+      - uses: actions/download-artifact@v8
+        with:
+          name: notes
+      - uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: dist/*
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --title "$GITHUB_REF_NAME" --notes-file notes.md
