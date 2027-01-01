@@ -1,26 +1,26 @@
 {
   "crashdummy": {
-    "version": "0.1.0",
+    "version": "0.2.0",
     "files": {
       "x86_64-pc-windows-msvc": {
-        "name": "crashdummy-0.1.0-x86_64-pc-windows-msvc.zip",
-        "sha256": "bce409fdbf9c1b4795f2cae5c1b97e877e2c8b3fd60f3af3b09080597f02a46f"
+        "name": "crashdummy-0.2.0-x86_64-pc-windows-msvc.zip",
+        "sha256": "c3277a33c88cb40768350c21584c4ecbd6b41eba43e88eb78f51c1324f49a29e"
       },
       "x86_64-unknown-linux-musl": {
-        "name": "crashdummy-0.1.0-x86_64-unknown-linux-musl.tar.gz",
-        "sha256": "42bf2d6906b6e328a386f5414aae0d9a8159e159248f967bebe8a6d24d3bf814"
+        "name": "crashdummy-0.2.0-x86_64-unknown-linux-musl.tar.gz",
+        "sha256": "a2a3af546fd93ce4584f183da5f63af163f2b70db55c1f977ecfcd562e8db80f"
       },
       "aarch64-unknown-linux-musl": {
-        "name": "crashdummy-0.1.0-aarch64-unknown-linux-musl.tar.gz",
-        "sha256": "36e563f71c64fd112bcc065fd2ec909fe819f5837a9771897040b00d5bd6e0de"
+        "name": "crashdummy-0.2.0-aarch64-unknown-linux-musl.tar.gz",
+        "sha256": "3ea090cf55febf647369b3058582217841f52d92c110931d903ed873f9583b84"
       },
       "x86_64-apple-darwin": {
-        "name": "crashdummy-0.1.0-x86_64-apple-darwin.tar.gz",
-        "sha256": "7b20f9027b35e0369ec98329eefccd1633a1d9bf499c35647ffeeabc16377362"
+        "name": "crashdummy-0.2.0-x86_64-apple-darwin.tar.gz",
+        "sha256": "4ffd25d4420d6fc9ce836d491281a6b78b4f0cbe985193b55825fc3ace6e2622"
       },
       "aarch64-apple-darwin": {
-        "name": "crashdummy-0.1.0-aarch64-apple-darwin.tar.gz",
-        "sha256": "3f324170a4f420948249297890455f24a4c3ebe667e313a0adafb122c633013f"
+        "name": "crashdummy-0.2.0-aarch64-apple-darwin.tar.gz",
+        "sha256": "75d156ba46df4a57d791462e872f07b85b3c66afff73fc9739d78dcd9ce1dfee"
       }
     }
   },
@@ -50,27 +50,27 @@
     }
   },
   "whatgrew": {
-    "version": "0.1.0",
+    "version": "0.2.0",
     "files": {
       "x86_64-pc-windows-msvc": {
-        "name": "whatgrew-v0.1.0-x86_64-pc-windows-msvc.zip",
-        "sha256": "024104b829b2bfa9028ccb0187c27ff85f44799efd0295d87751ed8a92835004"
+        "name": "whatgrew-v0.2.0-x86_64-pc-windows-msvc.zip",
+        "sha256": "e617e2a8aca6f5718f6e5d55ae5c6598ebe88ff4a8eab3dabc4448db5cf744b1"
       },
       "x86_64-unknown-linux-musl": {
-        "name": "whatgrew-v0.1.0-x86_64-unknown-linux-musl.tar.gz",
-        "sha256": "8dcaf53b1b7c3e2880d03683efb34e7efb933c1e364b4bfe0637672396bfdce7"
+        "name": "whatgrew-v0.2.0-x86_64-unknown-linux-musl.tar.gz",
+        "sha256": "00246c4fe5b0bda4294f0501ec9732a71b77650072bf0ffed3c5653f2d3cbd9a"
       },
       "aarch64-unknown-linux-musl": {
-        "name": "whatgrew-v0.1.0-aarch64-unknown-linux-musl.tar.gz",
-        "sha256": "ad8be4e9342fcf94af318ae7bf2c432c5322e51a74a4ae2410f8c84323e830f4"
+        "name": "whatgrew-v0.2.0-aarch64-unknown-linux-musl.tar.gz",
+        "sha256": "480863f6b0ea3545aa9268f770698c4bc8e1844813449c8d7ca10ec0198936b7"
       },
       "x86_64-apple-darwin": {
-        "name": "whatgrew-v0.1.0-x86_64-apple-darwin.tar.gz",
-        "sha256": "3610ed5e264d81dd0dc881210d4b88cdc339d7844b70efc8e79a99cc206bed7f"
+        "name": "whatgrew-v0.2.0-x86_64-apple-darwin.tar.gz",
+        "sha256": "919f6ef131e0b3c64aaa8bc487ae472fbfa4cb2dfa0451218b47b7f058c30b9b"
       },
       "aarch64-apple-darwin": {
-        "name": "whatgrew-v0.1.0-aarch64-apple-darwin.tar.gz",
-        "sha256": "093f8f5f1c4a4ec1b8a569127880706865baf4d67f03b1d01bdd3138988fc756"
+        "name": "whatgrew-v0.2.0-aarch64-apple-darwin.tar.gz",
+        "sha256": "230af7cdadd6a1c1686883eb36dc86225b473115639be23042fab1115567052a"
       }
     }
   }
