@@ -1,0 +1,113 @@
+{
+  "schema": 1,
+  "root": "C:\\Users\\demo",
+  "from": {
+    "created": "2027-01-01T11:21:40.415Z",
+    "allocated_bytes": 3868844032,
+    "logical_bytes": 3867440574,
+    "files": 714,
+    "disk_free_bytes": 319153446912,
+    "disk_total_bytes": 1021821579264
+  },
+  "to": {
+    "created": "2027-01-01T11:21:49.449Z",
+    "allocated_bytes": 5322256384,
+    "logical_bytes": 5314104754,
+    "files": 4025,
+    "disk_free_bytes": 317637574656,
+    "disk_total_bytes": 1021821579264
+  },
+  "net_bytes": 1453412352,
+  "changes": [
+    {
+      "path": "C:\\Users\\demo\\AppData\\Local\\Docker\\wsl\\disk\\docker_data.vhdx",
+      "node": "file",
+      "change": "grew",
+      "scope": "whole",
+      "delta_bytes": 1468006400,
+      "before_bytes": 1992294400,
+      "after_bytes": 3460300800,
+      "before_files": 1,
+      "after_files": 1,
+      "likely_cause": "Docker disk image",
+      "likely_cause_hint": "The virtual disk holding everything Docker Desktop stores, where `docker system prune` frees space inside but may not shrink the file."
+    },
+    {
+      "path": "C:\\Users\\demo\\Downloads\\ubuntu-26.04-desktop-amd64.iso",
+      "node": "file",
+      "change": "vanished",
+      "scope": "whole",
+      "delta_bytes": -943718400,
+      "before_bytes": 943718400,
+      "after_bytes": 0,
+      "before_files": 1,
+      "after_files": 0
+    },
+    {
+      "path": "C:\\Users\\demo\\projects\\api\\target\\debug\\deps",
+      "node": "folder",
+      "change": "grew",
+      "scope": "whole",
+      "delta_bytes": 301674496,
+      "before_bytes": 87363584,
+      "after_bytes": 389038080,
+      "before_files": 150,
+      "after_files": 402,
+      "likely_cause": "Rust build output",
+      "likely_cause_hint": "Compiled files of a Rust project, removed by `cargo clean` at the price of a full rebuild."
+    },
+    {
+      "path": "C:\\Users\\demo\\projects\\shop\\node_modules",
+      "node": "folder",
+      "change": "appeared",
+      "scope": "whole",
+      "delta_bytes": 272314368,
+      "before_bytes": 0,
+      "after_bytes": 272314368,
+      "before_files": 0,
+      "after_files": 2640,
+      "likely_cause": "npm packages",
+      "likely_cause_hint": "Packages installed for one JavaScript project, which `npm prune` trims to what the project still asks for and `npm install` brings back after removal."
+    },
+    {
+      "path": "C:\\Users\\demo\\projects\\api\\server.log",
+      "node": "file",
+      "change": "grew",
+      "scope": "whole",
+      "delta_bytes": 219586560,
+      "before_bytes": 614400,
+      "after_bytes": 220200960,
+      "before_files": 1,
+      "after_files": 1
+    },
+    {
+      "path": "C:\\Users\\demo\\AppData\\Local\\Google\\Chrome\\User Data\\Default\\Cache\\Cache_Data",
+      "node": "folder",
+      "change": "grew",
+      "scope": "whole",
+      "delta_bytes": 135548928,
+      "before_bytes": 97271808,
+      "after_bytes": 232820736,
+      "before_files": 300,
+      "after_files": 720,
+      "likely_cause": "Chrome cache",
+      "likely_cause_hint": "Files of web pages kept by Chrome, cleared under Delete browsing data, after which pages load slower once."
+    },
+    {
+      "path": "C:\\Users\\demo\\Archive\\2025",
+      "node": "folder",
+      "change": "appeared",
+      "scope": "whole",
+      "delta_bytes": 0,
+      "before_bytes": 305061888,
+      "after_bytes": 305061888,
+      "before_files": 120,
+      "after_files": 120,
+      "likely_moved_from": "C:\\Users\\demo\\Pictures\\2025"
+    }
+  ],
+  "uncertain": [],
+  "elsewhere_bytes": 0,
+  "complete": true,
+  "skipped": []
+}
