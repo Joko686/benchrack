@@ -21,7 +21,9 @@ export class App {
   /** Starts the program with its own empty data folder. */
   static async open(program, { args = [], env = {} } = {}) {
     const app = new App();
-    const port = await freePort();
+    // The web view of an administrator ignores the variable below. There, the port is set in
+    // the registry, see ci.yml.
+    const port = Number(process.env.BENCHRACK_TEST_PORT) || await freePort();
     app.data = mkdtempSync(join(tmpdir(), 'benchrack-'));
     app.process = spawn(program, args, {
       env: { ...process.env, BENCHRACK_DATA: app.data, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}`, ...env },
